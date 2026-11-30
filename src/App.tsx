@@ -11,7 +11,6 @@ import {
   Lock,
   LogOut,
   Menu,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
@@ -22,15 +21,14 @@ import {
   BOOTSTRAP_ADMIN_EMAIL,
   CALENDAR_ID,
   getCopenhagenDateParts,
+  getCurrentVisibleDoorDay,
   getDoorAvailability,
   getEffectiveDateKey,
 } from './utils/dateLock';
 import {
   initializeDefaultCalendar,
   markDoorSolved,
-  recordRavenHelper,
   saveCalendarConfig,
-  saveCalendarDoor,
 } from './services/calendarService';
 import { JulehjerteMark, SpruceDivider } from './components/DanishDecor';
 import { DoorSheet } from './components/DoorSheet';
@@ -71,10 +69,27 @@ export default function App() {
   const [testProgressMap, setTestProgressMap] = useState<Record<number, DoorProgress>>({});
   const [heroImgError, setHeroImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [danishClockTick, setDanishClockTick] = useState(() => Date.now());
 
   useEffect(() => {
     setHeroImgError(false);
   }, [config?.heroImage]);
+
+  // Keep Danish time (Europe/Copenhagen) fresh across midnight / app resume on iPhone Safari
+  useEffect(() => {
+    const refreshClock = () => setDanishClockTick(Date.now());
+    const interval = window.setInterval(refreshClock, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshClock();
+    };
+    window.addEventListener('focus', refreshClock);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshClock);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   // Close burger menu on Escape
   useEffect(() => {
@@ -229,9 +244,9 @@ export default function App() {
     };
   }, [authReady, user, config]);
 
-  // One-time upgrade for untouched initial Dec 1 & subtitle in Firestore
+  // One-time upgrade for untouched starter title & subtitle in Firestore (never overwrites any doors)
   useEffect(() => {
-    if (!authReady || !user || !config || doors.length === 0 || hasSyncedDec1Ref.current) {
+    if (!authReady || !user || !config || hasSyncedDec1Ref.current) {
       return;
     }
     const isOwnerOrAdmin =
@@ -239,34 +254,27 @@ export default function App() {
       (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
     if (!isOwnerOrAdmin) return;
 
-    const day1 = doors.find((d) => d.day === 1);
-    const needsDay1Update = day1?.title === 'Nissens første drilleri';
+    const needsTitleUpdate = config.title === 'Drillenissen på spil';
     const needsSubtitleUpdate =
       config.subtitle ===
-      'Drillenissen har gemt mors gaver! Kan Mette Mi og Raven mon sammen finde dem?';
+        'Drillenissen har gemt mors gaver! Kan Mette Mi og Raven mon sammen finde dem?' ||
+      config.subtitle ===
+        'Drillenissen giver mor gaver, men har gemt dem rundt omkring i huset! Løs dagens opgave sammen med Raven for at få en ledetråd til, hvor pakken gemmer sig.';
 
     hasSyncedDec1Ref.current = true;
-    if (!needsDay1Update && !needsSubtitleUpdate) return;
+    if (!needsTitleUpdate && !needsSubtitleUpdate) return;
 
     void (async () => {
       try {
-        if (needsDay1Update) {
-          await saveCalendarDoor({
-            ...DEFAULT_DOOR_TEMPLATES[0],
-            ownerUid: config.ownerUid,
-            allowedEmails: config.allowedEmails,
-          });
-        }
-        if (needsSubtitleUpdate) {
-          await saveCalendarConfig(config, {
-            subtitle: DEFAULT_CONFIG_BASE.subtitle,
-          });
-        }
+        await saveCalendarConfig(config, {
+          ...(needsTitleUpdate ? { title: DEFAULT_CONFIG_BASE.title } : {}),
+          ...(needsSubtitleUpdate ? { subtitle: DEFAULT_CONFIG_BASE.subtitle } : {}),
+        });
       } catch {
         // Ignore non-fatal background sync error
       }
     })();
-  }, [authReady, user, config, doors]);
+  }, [authReady, user, config]);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -313,6 +321,16 @@ export default function App() {
     }));
   }, [doors, config, user]);
 
+  const copenhagenToday = useMemo(
+    () => getCopenhagenDateParts(new Date(danishClockTick)),
+    [danishClockTick]
+  );
+
+  const currentVisibleDoorDay = useMemo(
+    () => getCurrentVisibleDoorDay(new Date(danishClockTick)),
+    [danishClockTick]
+  );
+
   const availabilities = useMemo(() => {
     const map: Record<number, ReturnType<typeof getDoorAvailability>> = {};
     const lockMode = config?.dailyLockMode ?? 'strict_daily';
@@ -325,7 +343,12 @@ export default function App() {
       });
     }
     return map;
-  }, [config?.dailyLockMode, effectiveProgressMap, isAdminUnlocked, simulatedDay]);
+  }, [config?.dailyLockMode, effectiveProgressMap, isAdminUnlocked, simulatedDay, danishClockTick]);
+
+  const visibleDoors = useMemo(() => {
+    if (isAdminUnlocked) return effectiveDoors;
+    return effectiveDoors.filter((d) => d.day === currentVisibleDoorDay);
+  }, [effectiveDoors, isAdminUnlocked, currentVisibleDoorDay]);
 
   const solvedCount = useMemo(
     () => Object.values(effectiveProgressMap).filter((p) => p.solved).length,
@@ -333,24 +356,27 @@ export default function App() {
   );
 
   const todayAvailableDay = useMemo(() => {
+    if (!isAdminUnlocked) {
+      return availabilities[currentVisibleDoorDay]?.status === 'available'
+        ? currentVisibleDoorDay
+        : null;
+    }
     for (let day = 1; day <= 24; day++) {
       if (availabilities[day]?.status === 'available') return day;
     }
     return null;
-  }, [availabilities]);
+  }, [availabilities, isAdminUnlocked, currentVisibleDoorDay]);
 
   const activeDoor = useMemo(
     () => effectiveDoors.find((d) => d.day === activeDoorDay) ?? null,
     [effectiveDoors, activeDoorDay]
   );
 
-  const copenhagenToday = getCopenhagenDateParts();
-
   // Loading state
   if (!authReady) {
     return (
-      <div className="min-h-dvh bg-[#F8F4EC] flex items-center justify-center px-safe py-6 overflow-x-clip">
-        <div className="text-center space-y-3">
+      <div className="min-h-dvh flex items-center justify-center px-safe py-6 overflow-x-clip">
+        <div className="text-center space-y-3 bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl px-8 py-6 shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
           <p className="text-sm text-[#574942]">Vækker Drillenissen...</p>
         </div>
@@ -362,10 +388,10 @@ export default function App() {
   if (!user) {
     return (
       <MotionConfig reducedMotion="user">
-        <div className="min-h-dvh bg-[#F8F4EC] text-[#221A17] flex flex-col justify-between overflow-x-clip">
+        <div className="min-h-dvh text-[#FFFDF9] flex flex-col justify-between overflow-x-clip">
           <main className="max-w-5xl mx-auto w-full px-safe py-5 sm:py-12 flex-1 flex items-center">
             <div className="w-full grid grid-cols-1 lg:grid-cols-12 landscape-hero-grid gap-5 lg:gap-10 items-stretch min-w-0">
-              <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border border-[#E4D9C8] bg-[#143326] min-h-[200px] sm:min-h-[260px]">
+              <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border-2 border-[#F2C964]/80 bg-[#C41B22] min-h-[200px] sm:min-h-[260px] shadow-xl">
                 {!heroImgError ? (
                   <img
                     src={HERO_IMG}
@@ -377,25 +403,27 @@ export default function App() {
                 ) : (
                   <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center p-6 text-[#FFFDF9] gap-3">
                     <JulehjerteMark className="w-12 h-12" />
-                    <span className="font-display text-2xl">Drillenissen på spil</span>
+                    <span className="font-display text-2xl text-center">
+                      {DEFAULT_CONFIG_BASE.title}
+                    </span>
                   </div>
                 )}
               </div>
 
-              <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] border border-[#E4D9C8] rounded-3xl p-5 sm:p-9 flex flex-col justify-between gap-4 sm:gap-6 min-w-0">
+              <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-9 flex flex-col justify-between gap-4 sm:gap-6 min-w-0 shadow-xl">
                 <div className="space-y-3 sm:space-y-4">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B5A50]">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#C41B22]">
                     <JulehjerteMark className="w-4 h-4 shrink-0" />
                     <span>Julekalender 2026</span>
                     <span aria-hidden="true">·</span>
                     <span>1.–24. december</span>
                   </div>
 
-                  <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#143326] leading-tight text-balance break-words">
-                    Drillenissen på spil
+                  <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
+                    {DEFAULT_CONFIG_BASE.title}
                   </h1>
 
-                  <p className="text-sm sm:text-base leading-relaxed text-[#574942]">
+                  <p className="text-sm leading-relaxed text-[#574942] whitespace-pre-line">
                     {DEFAULT_CONFIG_BASE.subtitle}
                   </p>
                 </div>
@@ -404,7 +432,7 @@ export default function App() {
                   {authError && (
                     <div
                       role="alert"
-                      className="text-xs text-[#A61C24] bg-[#A61C24]/8 border border-[#A61C24]/25 rounded-xl px-4 py-3 break-words"
+                      className="text-xs text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
                     >
                       {authError}
                     </div>
@@ -414,7 +442,7 @@ export default function App() {
                     type="button"
                     disabled={signingIn}
                     onClick={handleGoogleSignIn}
-                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#A61C24] text-[#FFFDF9] text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors cursor-pointer"
+                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-sm font-semibold hover:bg-[#B51A22] disabled:opacity-60 transition-colors cursor-pointer shadow-md"
                   >
                     {signingIn ? 'Åbner...' : 'Åbn julekalenderen med Google'}
                   </button>
@@ -435,10 +463,10 @@ export default function App() {
   if (accessDenied || (!config && configMissing)) {
     const isBootstrapAdmin = (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
     return (
-      <div className="min-h-dvh bg-[#F8F4EC] text-[#221A17] flex items-center justify-center px-safe py-4 overflow-x-clip">
-        <div className="max-w-md w-full bg-[#FFFDF9] border border-[#E4D9C8] rounded-3xl p-6 sm:p-8 text-center space-y-4 sm:space-y-5 max-h-[94dvh] overflow-y-auto">
+      <div className="min-h-dvh text-[#221A17] flex items-center justify-center px-safe py-4 overflow-x-clip">
+        <div className="max-w-md w-full bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-6 sm:p-8 text-center space-y-4 sm:space-y-5 max-h-[94dvh] overflow-y-auto shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
-          <h1 className="font-display text-2xl font-semibold text-[#143326]">
+          <h1 className="font-display text-2xl font-semibold text-[#B91C22]">
             {isBootstrapAdmin
               ? 'Gør Drillenissen klar'
               : 'Nissen venter på din invitation'}
@@ -451,7 +479,7 @@ export default function App() {
           {initError && (
             <div
               role="alert"
-              className="text-xs text-left text-[#A61C24] bg-[#A61C24]/8 border border-[#A61C24]/25 rounded-xl px-4 py-3 break-words"
+              className="text-xs text-left text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
             >
               {initError}
             </div>
@@ -462,7 +490,7 @@ export default function App() {
                 type="button"
                 disabled={initializingCalendar}
                 onClick={() => void runInitializeCalendar(user)}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 cursor-pointer"
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#D6242C] text-white text-sm font-semibold hover:bg-[#B51A22] disabled:opacity-60 cursor-pointer"
               >
                 {initializingCalendar
                   ? 'Opretter 24 låger...'
@@ -485,8 +513,8 @@ export default function App() {
   // Waiting for config snapshot
   if (!config) {
     return (
-      <div className="min-h-dvh bg-[#F8F4EC] flex items-center justify-center px-safe py-6 overflow-x-clip">
-        <div className="text-center space-y-3">
+      <div className="min-h-dvh flex items-center justify-center px-safe py-6 overflow-x-clip">
+        <div className="text-center space-y-3 bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl px-8 py-6 shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
           <p className="text-sm text-[#574942]">Henter Drillenissens låger...</p>
         </div>
@@ -496,16 +524,18 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh bg-[#F8F4EC] text-[#221A17] flex flex-col overflow-x-clip">
+      <div className="min-h-dvh text-[#FFFDF9] flex flex-col overflow-x-clip">
         {/* Sticky Top Bar with Burger Menu */}
-        <header className="sticky landscape-unstick top-0 z-30 h-14 w-full max-w-full overflow-hidden bg-[#F8F4EC]/92 backdrop-blur-md border-b border-[#E4D9C8]">
+        <header className="sticky landscape-unstick top-0 z-30 h-14 w-full max-w-full overflow-hidden bg-[#C41B22]/95 backdrop-blur-md border-b-2 border-[#F2C964]/85 shadow-md">
           <div className="max-w-6xl mx-auto w-full h-full px-safe flex items-center justify-between gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigateTo('calendar')}
-              className="min-w-0 flex-1 overflow-hidden flex items-center gap-2 font-display text-base sm:text-lg font-semibold text-[#143326] text-left cursor-pointer"
+              className="min-w-0 flex-1 overflow-hidden flex items-center gap-2 font-display text-base sm:text-lg font-semibold text-[#FFFDF9] text-left cursor-pointer"
             >
-              <JulehjerteMark className="w-5 h-5 shrink-0" />
+              <span className="w-7 h-7 rounded-full bg-[#FFFDF9] border border-[#F2C964] flex items-center justify-center shrink-0">
+                <JulehjerteMark className="w-4 h-4" />
+              </span>
               <span className="block truncate">{config.title}</span>
             </button>
 
@@ -514,7 +544,7 @@ export default function App() {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Luk menu' : 'Åbn menu'}
               aria-expanded={mobileMenuOpen}
-              className="shrink-0 min-h-[44px] px-3 py-2 rounded-xl border border-[#E4D9C8] bg-[#FFFDF9] text-[#143326] hover:border-[#A61C24] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="shrink-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5 shrink-0" />
@@ -529,7 +559,7 @@ export default function App() {
         {/* Burger Menu Drawer */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-40 flex justify-end bg-[#143326]/55 backdrop-blur-xs"
+            className="fixed inset-0 z-40 flex justify-end bg-[#091A30]/70 backdrop-blur-xs"
             role="dialog"
             aria-modal="true"
             aria-label="Hovedmenu"
@@ -537,12 +567,14 @@ export default function App() {
           >
             <nav
               aria-label="Navigation"
-              className="w-full max-w-xs h-full bg-[#FFFDF9] text-[#221A17] border-l border-[#E4D9C8] shadow-2xl flex flex-col overflow-y-auto overflow-x-hidden pb-safe"
+              className="w-full max-w-xs h-full bg-[#FFFDF9] text-[#221A17] border-l-2 border-[#F2C964] shadow-2xl flex flex-col overflow-y-auto overflow-x-hidden pb-safe"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-4 py-3.5 border-b border-[#E4D9C8] flex items-center justify-between gap-3 bg-[#143326] text-[#FFFDF9] shrink-0">
+              <div className="px-4 py-3.5 border-b border-[#F2C964]/70 flex items-center justify-between gap-3 bg-[#C41B22] text-[#FFFDF9] shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <JulehjerteMark className="w-4 h-4 shrink-0" />
+                  <span className="w-6 h-6 rounded-full bg-[#FFFDF9] flex items-center justify-center shrink-0">
+                    <JulehjerteMark className="w-4 h-4" />
+                  </span>
                   <span className="font-display text-base font-semibold truncate">
                     Menu
                   </span>
@@ -551,7 +583,7 @@ export default function App() {
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Luk menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/25 text-white hover:bg-white/10 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/35 text-white hover:bg-white/15 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -712,7 +744,7 @@ export default function App() {
                 transition={{ duration: 0.25 }}
                 className="grid grid-cols-1 lg:grid-cols-12 landscape-hero-grid gap-4 sm:gap-6 items-stretch min-w-0"
               >
-                <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border border-[#E4D9C8] bg-[#143326] h-48 sm:h-auto sm:min-h-[280px]">
+                <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border-2 border-[#F2C964]/80 bg-[#C41B22] h-48 sm:h-auto sm:min-h-[280px] shadow-xl">
                   {!heroImgError ? (
                     <img
                       src={config.heroImage || HERO_IMG}
@@ -728,23 +760,13 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] border border-[#E4D9C8] rounded-3xl p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-5 min-w-0">
+                <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-5 min-w-0 shadow-xl">
                   <div className="space-y-2.5 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B5A50]">
-                      <span>Til {config.recipientName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>Hjælper: {config.helperName} (3 år)</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular font-semibold text-[#143326]">
-                        {solvedCount}/24 fundet
-                      </span>
-                    </div>
-
-                    <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#143326] leading-tight text-balance break-words">
+                    <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
                       {config.title}
                     </h1>
 
-                    <p className="text-sm sm:text-base leading-relaxed text-[#574942] break-words">
+                    <p className="text-sm leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
                       {config.subtitle}
                     </p>
                   </div>
@@ -754,13 +776,13 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveDoorDay(todayAvailableDay)}
-                        className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#A61C24] text-[#FFFDF9] text-sm font-semibold hover:bg-[#8C151C] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-sm font-semibold hover:bg-[#B51A22] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
                       >
                         <Gift className="w-4 h-4 shrink-0" />
                         <span>Åbn låge {todayAvailableDay} i dag</span>
                       </button>
                     ) : (
-                      <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 text-xs leading-relaxed text-[#574942]">
+                      <div className="bg-[#FDF4DC] border border-[#F2C964] rounded-xl px-4 py-3 text-xs font-medium leading-relaxed text-[#6E4912]">
                         {solvedCount === 24
                           ? 'Alle 24 gaver er fundet! Glædelig jul, Mette Mi og Raven.'
                           : copenhagenToday.month === 11
@@ -776,7 +798,7 @@ export default function App() {
                           setAdminTab('content');
                           setAdminDrawerOpen(true);
                         }}
-                        className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E4D9C8] text-xs font-semibold text-[#143326] hover:border-[#A61C24] flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E4D9C8] text-xs font-semibold text-[#143326] hover:border-[#D6242C] flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Redigér forsidetekster og billeder</span>
@@ -788,80 +810,154 @@ export default function App() {
 
               <SpruceDivider />
 
-              {/* 24-Door Advent Grid */}
-              <section aria-label="De 24 julekalender-låger" className="space-y-4">
+              {/* Door Section: all 24 in Nisseværksted mode, only today's door otherwise */}
+              <section
+                aria-label={isAdminUnlocked ? 'De 24 julekalender-låger' : 'Dagens julekalender-låge'}
+                className="space-y-4"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-4">
-                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#143326] break-words">
-                    {config.doorsHeading || 'December-lågerne'}
+                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#FFFDF9] drop-shadow-xs break-words">
+                    {isAdminUnlocked
+                      ? config.doorsHeading || 'December-lågerne'
+                      : 'Dagens låge'}
                   </h2>
-                  <span className="text-xs text-[#6B5A50]">
-                    {config.doorsSubheading || 'Tryk på en låge for at se dagens opgave'}
-                  </span>
+                  {isAdminUnlocked && (
+                    <span className="text-xs text-[#F3E7CF]">
+                      {config.doorsSubheading || 'Tryk på en låge for at se dagens opgave'}
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 landscape-door-grid gap-2.5 sm:gap-4">
-                  {effectiveDoors.map((door) => {
-                    const availability = availabilities[door.day];
-                    const isSolved = availability?.status === 'solved';
-                    const isAvailable = availability?.status === 'available';
+                {isAdminUnlocked ? (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 landscape-door-grid gap-2.5 sm:gap-4">
+                    {visibleDoors.map((door) => {
+                      const availability = availabilities[door.day];
+                      const isSolved = availability?.status === 'solved';
+                      const isAvailable = availability?.status === 'available';
 
-                    return (
-                      <button
-                        key={door.day}
-                        type="button"
-                        onClick={() => setActiveDoorDay(door.day)}
-                        aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
-                        className={`group relative w-full min-w-0 overflow-hidden min-h-[96px] sm:min-h-[120px] landscape-door-card rounded-2xl p-3 sm:p-3.5 text-left flex flex-col justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer ${
-                          isSolved
-                            ? 'bg-[#143326] text-[#FFFDF9] border border-[#143326]'
-                            : isAvailable
-                              ? 'bg-[#FFFDF9] text-[#143326] border-2 border-[#C6923A] shadow-sm hover:border-[#A61C24]'
-                              : 'bg-[#F1E9DC] text-[#78685E] border border-[#E4D9C8] hover:border-[#C6923A]/60'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-1">
-                          <span className="font-mono-tabular text-2xl sm:text-3xl font-semibold leading-none">
-                            {door.day}
-                          </span>
+                      return (
+                        <button
+                          key={door.day}
+                          type="button"
+                          onClick={() => setActiveDoorDay(door.day)}
+                          aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
+                          className={`group relative w-full min-w-0 overflow-hidden min-h-[108px] sm:min-h-[126px] landscape-door-card rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-lg ${
+                            isSolved
+                              ? 'bg-gradient-to-br from-[#174D35] to-[#0F3524] text-[#FFFDF9] border-2 border-[#F2C964]'
+                              : isAvailable
+                                ? 'bg-gradient-to-br from-[#DE262E] via-[#C41B22] to-[#981219] text-[#FFFDF9] border-2 border-[#F2C964] hover:brightness-105'
+                                : 'bg-gradient-to-br from-[#9D1B22] to-[#741218] text-[#FFFDF9]/90 border border-[#F2C964]/55'
+                          }`}
+                        >
+                          <div className="w-full flex items-center justify-end">
+                            {isSolved ? (
+                              <Check className="w-3.5 h-3.5 text-[#F2C964] shrink-0" />
+                            ) : isAvailable ? (
+                              <JulehjerteMark className="w-4 h-4 shrink-0" />
+                            ) : (
+                              <Lock className="w-3.5 h-3.5 text-[#F2C964]/80 shrink-0" />
+                            )}
+                          </div>
 
-                          {isSolved ? (
-                            <Check className="w-4 h-4 text-[#C6923A] shrink-0" />
-                          ) : isAvailable ? (
-                            <JulehjerteMark className="w-5 h-5 shrink-0" />
-                          ) : (
-                            <Lock className="w-4 h-4 opacity-70 shrink-0" />
-                          )}
-                        </div>
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 border-[#F4CE6A] bg-black/15 flex items-center justify-center">
+                            <span className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none text-[#FDE49B]">
+                              {door.day}
+                            </span>
+                          </div>
 
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="text-[11px] font-semibold truncate">
+                          <div className="w-full text-center text-[11px] font-semibold truncate text-[#FFFDF9]">
                             {isSolved
                               ? 'Fundet'
                               : isAvailable
                                 ? 'Klar nu'
                                 : `${door.day}. dec`}
                           </div>
-                          {isSolved && effectiveProgressMap[door.day]?.ravenHelped && (
-                            <div className="flex items-center gap-1 text-[10px] text-[#F3E7CF]">
-                              <Sparkles className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{config.helperName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="w-full">
+                    {visibleDoors.map((door) => {
+                      const availability = availabilities[door.day];
+                      const isSolved = availability?.status === 'solved';
+                      const isAvailable = availability?.status === 'available';
+
+                      return (
+                        <button
+                          key={door.day}
+                          type="button"
+                          onClick={() => setActiveDoorDay(door.day)}
+                          aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
+                          className={`group relative w-full min-w-0 overflow-hidden min-h-[260px] sm:min-h-[300px] rounded-3xl p-6 sm:p-8 grid grid-rows-[1fr_auto_1fr] gap-3 transition-transform duration-150 active:scale-[0.985] cursor-pointer shadow-2xl ${
+                            isSolved
+                              ? 'bg-gradient-to-br from-[#174D35] via-[#123E2B] to-[#0C2C1E] text-[#FFFDF9] border-2 border-[#F2C964]'
+                              : 'bg-gradient-to-br from-[#E12830] via-[#C61B22] to-[#981219] text-[#FFFDF9] border-2 border-[#F2C964] hover:brightness-105'
+                          }`}
+                        >
+                          {/* Decorative inner gold frame */}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-2.5 rounded-2xl border border-[#F2C964]/45"
+                          />
+
+                          {/* Top status icon */}
+                          <div className="relative z-10 w-full self-start flex items-center justify-between">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#FDE49B]">
+                              {door.day}. december
+                            </span>
+                            {isSolved ? (
+                              <Check className="w-5 h-5 text-[#F2C964] shrink-0" />
+                            ) : isAvailable ? (
+                              <span className="w-7 h-7 rounded-full bg-[#FFFDF9] border border-[#F2C964] flex items-center justify-center shrink-0">
+                                <JulehjerteMark className="w-4 h-4" />
+                              </span>
+                            ) : (
+                              <Lock className="w-5 h-5 text-[#FDE49B] shrink-0" />
+                            )}
+                          </div>
+
+                          {/* Centered gold medallion with big door number */}
+                          <div className="relative z-10 flex items-center justify-center py-1">
+                            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-[3px] border-[#F4CE6A] bg-[#840F15]/45 shadow-inner flex items-center justify-center">
+                              <span className="font-mono-tabular text-5xl sm:text-6xl font-bold leading-none text-[#FDE49B] drop-shadow-xs">
+                                {door.day}
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                          </div>
+
+                          {/* Bottom label */}
+                          <div className="relative z-10 self-end text-center space-y-1 max-w-full min-w-0">
+                            <div className="text-base sm:text-lg font-display font-semibold text-[#FFFDF9] truncate">
+                              {isSolved
+                                ? `${door.title} · Fundet`
+                                : isAvailable
+                                  ? `${door.title} · Klar nu`
+                                  : `Åbner ${door.day}. december`}
+                            </div>
+                            <div className="text-xs text-[#FDE49B]/95">
+                              {isSolved
+                                ? 'Tryk for at se dagens ledetråd igen'
+                                : isAvailable
+                                  ? 'Tryk for at åbne dagens låge'
+                                  : 'Drillenissen holder lågen lukket til midnat'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
             </div>
           )}
         </main>
 
         {/* Quiet Footer */}
-        <footer className="border-t border-[#E4D9C8] bg-[#FFFDF9]/70 py-5 sm:py-6 mt-8">
-          <div className="max-w-6xl mx-auto px-safe flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 text-xs text-[#6B5A50]">
+        <footer className="border-t border-[#F2C964]/35 bg-[#091A30]/85 py-5 sm:py-6 mt-8">
+          <div className="max-w-6xl mx-auto px-safe flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 text-xs text-[#F3E7CF]">
             <span className="break-words">
-              Drillenissen på spil · {config.recipientName} & {config.helperName} · 2026
+              {config.title} · {config.recipientName} & {config.helperName} · 2026
             </span>
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
               <button
@@ -873,14 +969,14 @@ export default function App() {
                     setAdminCodeModalOpen(true);
                   }
                 }}
-                className="hover:text-[#143326] min-h-[40px] cursor-pointer whitespace-nowrap"
+                className="hover:text-[#F2C964] min-h-[40px] cursor-pointer whitespace-nowrap"
               >
                 {isAdminUnlocked ? 'Nisseværksted' : 'Test / Nisseværksted'}
               </button>
               <button
                 type="button"
                 onClick={() => void handleGoogleSignOut()}
-                className="hover:text-[#A61C24] min-h-[40px] cursor-pointer text-left max-w-full truncate"
+                className="hover:text-[#F2C964] min-h-[40px] cursor-pointer text-left max-w-full truncate"
               >
                 Skift konto ({user.email})
               </button>
@@ -896,7 +992,6 @@ export default function App() {
           recipientName={config.recipientName}
           helperName={config.helperName}
           defaultGiftImage={config.defaultGiftImage}
-          defaultRavenImage={config.defaultRavenImage}
           isAdminUnlocked={isAdminUnlocked}
           onEditDoor={(day) => {
             setAdminEditDay(day);
@@ -911,31 +1006,6 @@ export default function App() {
             });
           }}
           onClose={() => setActiveDoorDay(null)}
-          onRavenHelp={async (day) => {
-            const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
-            if (isAdminUnlocked) {
-              setTestProgressMap((prev) => ({
-                ...prev,
-                [day]: {
-                  day,
-                  solved: prev[day]?.solved ?? false,
-                  ravenHelped: true,
-                  openedDateKey: prev[day]?.openedDateKey ?? effectiveDateKey,
-                  solvedByUid: user.uid,
-                  ownerUid: config.ownerUid,
-                  allowedEmails: config.allowedEmails,
-                },
-              }));
-              return;
-            }
-            await recordRavenHelper({
-              day,
-              user,
-              config,
-              existingProgress: progressMap[day],
-              effectiveDateKey,
-            });
-          }}
           onSolveDoor={async (day, ravenHelped) => {
             const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
             if (isAdminUnlocked) {

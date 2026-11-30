@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
+  AlertTriangle,
   Check,
   Edit3,
   Gift,
   HelpCircle,
   Lock,
   MapPin,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { CalendarDoor, DoorProgress } from '../types/calendar';
@@ -22,17 +22,14 @@ interface DoorSheetProps {
   recipientName: string;
   helperName: string;
   defaultGiftImage?: string;
-  defaultRavenImage?: string;
   isAdminUnlocked?: boolean;
   onEditDoor?: (day: number) => void;
   onResetTestDoor?: (day: number) => void;
   onClose: () => void;
-  onRavenHelp: (day: number) => Promise<void>;
   onSolveDoor: (day: number, ravenHelped: boolean) => Promise<void>;
 }
 
 const GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
-const RAVEN_IMG = '/src/assets/images/raven_helper_nisse_1795881069748.jpg';
 
 const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   riddle: 'Nisse-gåde',
@@ -48,37 +45,31 @@ export function DoorSheet({
   recipientName,
   helperName,
   defaultGiftImage,
-  defaultRavenImage,
   isAdminUnlocked = false,
   onEditDoor,
   onResetTestDoor,
   onClose,
-  onRavenHelp,
   onSolveDoor,
 }: DoorSheetProps) {
   const [riddleInput, setRiddleInput] = useState('');
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
-  const [ravenLocalHelped, setRavenLocalHelped] = useState(false);
   const [showExactSpot, setShowExactSpot] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [giftImgError, setGiftImgError] = useState(false);
-  const [ravenImgError, setRavenImgError] = useState(false);
   const [taskImgError, setTaskImgError] = useState(false);
 
   useEffect(() => {
     setRiddleInput('');
     setSelectedQuizIdx(null);
     setFeedback(null);
-    setShowHint(Boolean(progress?.ravenHelped));
-    setRavenLocalHelped(Boolean(progress?.ravenHelped));
+    setShowHint(false);
     setShowExactSpot(false);
     setSubmitting(false);
     setGiftImgError(false);
-    setRavenImgError(false);
     setTaskImgError(false);
-  }, [door?.day, door?.revealImage, door?.taskImage, progress?.ravenHelped]);
+  }, [door?.day, door?.revealImage, door?.taskImage]);
 
   useEffect(() => {
     if (!door) return;
@@ -92,9 +83,7 @@ export function DoorSheet({
   if (!door || !availability) return null;
 
   const isSolved = Boolean(progress?.solved);
-  const ravenHelped = Boolean(progress?.ravenHelped || ravenLocalHelped);
   const effectiveGiftImg = door.revealImage || defaultGiftImage || GIFT_IMG;
-  const effectiveRavenImg = defaultRavenImage || RAVEN_IMG;
 
   const fireChristmasConfetti = () => {
     try {
@@ -107,22 +96,6 @@ export function DoorSheet({
     } catch {
       // Ignore confetti errors in reduced environments
     }
-  };
-
-  const handleRavenTap = async () => {
-    setRavenLocalHelped(true);
-    setShowHint(true);
-    try {
-      confetti({
-        particleCount: 28,
-        spread: 50,
-        origin: { y: 0.75 },
-        colors: ['#C6923A', '#A61C24', '#FFFDF9'],
-      });
-    } catch {
-      // Ignore
-    }
-    await onRavenHelp(door.day);
   };
 
   const handleAttemptSolve = async (e?: React.FormEvent) => {
@@ -162,7 +135,7 @@ export function DoorSheet({
     setSubmitting(true);
     setFeedback(null);
     try {
-      await onSolveDoor(door.day, ravenHelped);
+      await onSolveDoor(door.day, Boolean(progress?.ravenHelped));
       fireChristmasConfetti();
     } finally {
       setSubmitting(false);
@@ -292,7 +265,7 @@ export function DoorSheet({
                     <div className="p-5 sm:p-6 space-y-4">
                       <div className="flex items-center gap-2 text-xs font-semibold text-[#143326]">
                         <Check className="w-4 h-4 text-[#143326]" />
-                        <span>Opgaven er løst — her har Drillenissen gemt gaven</span>
+                        <span>Rigtigt gættet — her er nissens ledetråd</span>
                       </div>
 
                       {(() => {
@@ -304,30 +277,43 @@ export function DoorSheet({
                           const clueText = spotMatch[1].trim();
                           const exactSpot = spotMatch[2].trim();
                           return (
-                            <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-3">
-                              <div className="space-y-1.5">
+                            <>
+                              <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
                                 <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
                                   <MapPin className="w-4 h-4 shrink-0" />
-                                  <span>Nissens ledetråd til gemmestedet</span>
+                                  <span>Ledetråd</span>
                                 </div>
                                 <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
                                   {clueText}
                                 </p>
                               </div>
 
-                              <div className="pt-2 border-t border-[#C6923A]/35">
+                              {door.giftNote ? (
+                                <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                                  {door.giftNote}
+                                </p>
+                              ) : null}
+
+                              <div className="rounded-xl border border-dashed border-[#A61C24]/45 bg-[#A61C24]/5 px-4 py-3 space-y-2">
                                 {!showExactSpot ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setShowExactSpot(true)}
-                                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#FFFDF9] border border-[#C6923A] text-xs font-semibold text-[#7A5416] hover:bg-[#F8F4EC] cursor-pointer"
-                                  >
-                                    Kan I ikke finde den? Vis præcist gemmested
-                                  </button>
+                                  <div className="space-y-1">
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#A61C24]">
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Advarsel: Det er snyd at trykke på linket nedenfor!</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowExactSpot(true)}
+                                      className="text-sm font-semibold text-[#A61C24] underline underline-offset-4 hover:text-[#8C151C] py-1 cursor-pointer"
+                                    >
+                                      Gemmestedet
+                                    </button>
+                                  </div>
                                 ) : (
                                   <div className="space-y-1">
-                                    <div className="text-[11px] font-semibold text-[#7A5416]">
-                                      Præcist gemmested
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#A61C24]">
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Snyde-afsløring! Gaven er gemt her:</span>
                                     </div>
                                     <p className="font-display text-base sm:text-lg font-semibold text-[#143326]">
                                       {exactSpot}
@@ -335,34 +321,29 @@ export function DoorSheet({
                                   </div>
                                 )}
                               </div>
-                            </div>
+                            </>
                           );
                         }
                         return (
-                          <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
-                              <MapPin className="w-4 h-4 shrink-0" />
-                              <span>Gavens gemmested</span>
+                          <>
+                            <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
+                              <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
+                                <MapPin className="w-4 h-4 shrink-0" />
+                                <span>Ledetråd</span>
+                              </div>
+                              <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                                {door.hidingSpot}
+                              </p>
                             </div>
-                            <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
-                              {door.hidingSpot}
-                            </p>
-                          </div>
+
+                            {door.giftNote ? (
+                              <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                                {door.giftNote}
+                              </p>
+                            ) : null}
+                          </>
                         );
                       })()}
-
-                      {door.giftNote ? (
-                        <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
-                          {door.giftNote}
-                        </p>
-                      ) : null}
-
-                      {ravenHelped ? (
-                        <div className="flex items-center gap-2 text-xs text-[#7A5416] pt-1">
-                          <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>{helperName} hjalp mor med at afsløre Drillenissen</span>
-                        </div>
-                      ) : null}
                     </div>
                   </div>
 
@@ -383,7 +364,7 @@ export function DoorSheet({
                           setSelectedQuizIdx(null);
                           setFeedback(null);
                           setShowHint(false);
-                          setRavenLocalHelped(false);
+                          setShowExactSpot(false);
                           onResetTestDoor(door.day);
                         }}
                         className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#F8F4EC] text-xs font-semibold text-[#143326] hover:border-[#A61C24] transition-colors cursor-pointer"
@@ -394,8 +375,8 @@ export function DoorSheet({
                   </div>
                 </div>
               ) : (
-                /* Unsolved state: Task + Raven Helper */
-                <div className="space-y-6">
+                /* Unsolved state: Direct to task */
+                <div className="space-y-5">
                   {/* Optional custom task image */}
                   {door.taskImage && !taskImgError ? (
                     <div className="overflow-hidden rounded-2xl border border-[#E4D9C8] bg-[#F8F4EC]">
@@ -409,59 +390,13 @@ export function DoorSheet({
                     </div>
                   ) : null}
 
-                  {/* Raven Helper Corner */}
-                  <div className="bg-[#F3E7CF]/45 border border-[#C6923A]/50 rounded-2xl p-4 sm:p-5">
-                    <div className="flex items-start gap-4">
-                      {!ravenImgError ? (
-                        <img
-                          src={effectiveRavenImg}
-                          alt={`Hjælperbillede til ${helperName}`}
-                          referrerPolicy="no-referrer"
-                          onError={() => setRavenImgError(true)}
-                          className="w-16 h-16 rounded-xl object-cover border border-[#E4D9C8] shrink-0"
-                        />
-                      ) : (
-                        <div className="w-16 h-16 rounded-xl bg-[#C6923A]/20 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-6 h-6 text-[#7A5416]" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="text-xs font-semibold text-[#7A5416]">
-                          {helperName}s hjælpe-hjørne (3 år)
-                        </div>
-                        <p className="text-sm leading-relaxed text-[#221A17]">
-                          {door.ravenTask}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-4">
-                      <button
-                        type="button"
-                        onClick={handleRavenTap}
-                        className={`w-full min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                          ravenHelped
-                            ? 'bg-[#143326] text-[#FFFDF9]'
-                            : 'bg-[#FFFDF9] border border-[#C6923A] text-[#7A5416] hover:bg-[#F3E7CF]'
-                        }`}
-                      >
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>
-                          {ravenHelped
-                            ? `${helperName} har hjulpet! Nissestøv aktiveret`
-                            : door.ravenButtonLabel}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
                   {/* Main Task Area */}
                   <form onSubmit={handleAttemptSolve} className="space-y-4">
                     <div className="space-y-2">
                       <div className="text-xs font-semibold text-[#6B5A50]">
-                        Dagens opgave for at finde gemmestedet
+                        Dagens opgave ({helperName} hjælper mor)
                       </div>
-                      <p className="font-display text-lg sm:text-xl font-medium text-[#143326] leading-snug">
+                      <p className="font-display text-lg sm:text-xl font-medium text-[#143326] leading-snug whitespace-pre-line">
                         {door.prompt}
                       </p>
                     </div>

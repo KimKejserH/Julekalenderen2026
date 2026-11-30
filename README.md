@@ -17,6 +17,6 @@ git push -u origin main
 ```
 
 ## Admin & Test
-- Tryk på **Test / Nisseværksted** og brug koden `Jul2026`.
+- Tryk på **Test / Nisseværksted** og brug koden `jul2026`.
 - Tilføj Mette Mis Google-email under **Indstillinger & Mette Mis adgang**, så hun kan logge ind fra iPhone Safari.
 - Husk at trykke **Log ud** i Nisseværkstedet, når du er færdig med at teste.

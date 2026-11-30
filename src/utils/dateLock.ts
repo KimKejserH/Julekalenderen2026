@@ -1,6 +1,6 @@
 import type { CalendarDoor, DailyLockMode, DoorProgress } from '../types/calendar';
 
-export const ADMIN_CODE = 'Jul2026';
+export const ADMIN_CODE = 'jul2026';
 export const CALENDAR_ID = 'jul2026';
 export const BOOTSTRAP_ADMIN_EMAIL = 'kimkejserh@gmail.com';
 
@@ -26,6 +26,17 @@ export function getCopenhagenDateParts(date: Date = new Date()): {
   const day = Number(parts.find((p) => p.type === 'day')?.value ?? '28');
   const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   return { year, month, day, dateKey };
+}
+
+export function getCurrentVisibleDoorDay(date: Date = new Date()): number {
+  const real = getCopenhagenDateParts(date);
+  if (real.year < 2026 || (real.year === 2026 && real.month < 12)) {
+    return 1;
+  }
+  if (real.year === 2026 && real.month === 12) {
+    return Math.min(24, Math.max(1, real.day));
+  }
+  return 24;
 }
 
 export interface DoorAvailability {
@@ -146,9 +157,9 @@ export function sanitizeDoorPayload(
   return {
     day: Math.min(24, Math.max(1, Math.round(door.day))),
     title: door.title.trim().slice(0, 100) || `Låge ${door.day}`,
-    nisseMessage: door.nisseMessage.trim().slice(0, 400) || 'Hilsen Drillenissen!',
+    nisseMessage: door.nisseMessage.trim().slice(0, 1200) || 'Hilsen Drillenissen!',
     taskType: door.taskType,
-    prompt: door.prompt.trim().slice(0, 500) || 'Løs dagens nisseopgave!',
+    prompt: door.prompt.trim().slice(0, 1200) || 'Løs dagens nisseopgave!',
     acceptedAnswers: door.acceptedAnswers
       .map((a) => a.trim().slice(0, 120))
       .filter(Boolean)
@@ -158,11 +169,11 @@ export function sanitizeDoorPayload(
       .filter(Boolean)
       .slice(0, 6),
     correctOptionIndex: Math.min(5, Math.max(0, Math.round(door.correctOptionIndex))),
-    hint: door.hint.trim().slice(0, 300),
+    hint: door.hint.trim().slice(0, 600),
     ravenTask: door.ravenTask.trim().slice(0, 300) || 'Giv mor et stort julekram!',
     ravenButtonLabel: door.ravenButtonLabel.trim().slice(0, 80) || 'Raven har hjulpet!',
-    hidingSpot: door.hidingSpot.trim().slice(0, 400) || 'Kig i skabet i entreen!',
-    giftNote: door.giftNote.trim().slice(0, 400),
+    hidingSpot: door.hidingSpot.trim().slice(0, 1000) || 'Kig i skabet i entreen!',
+    giftNote: door.giftNote.trim().slice(0, 600),
     taskImage: sanitizeImg(door.taskImage),
     revealImage: sanitizeImg(door.revealImage),
     ownerUid: door.ownerUid.slice(0, 128),

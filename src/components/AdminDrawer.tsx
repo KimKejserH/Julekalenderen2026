@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Calendar,
   Check,
   Image as ImageIcon,
@@ -69,8 +70,6 @@ export function AdminDrawer({
   const [quizOptionsText, setQuizOptionsText] = useState('');
   const [correctOptionIndex, setCorrectOptionIndex] = useState(0);
   const [hint, setHint] = useState('');
-  const [ravenTask, setRavenTask] = useState('');
-  const [ravenButtonLabel, setRavenButtonLabel] = useState('');
   const [hidingSpot, setHidingSpot] = useState('');
   const [giftNote, setGiftNote] = useState('');
   const [taskImage, setTaskImage] = useState('');
@@ -102,7 +101,25 @@ export function AdminDrawer({
 
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [isDoorDirty, setIsDoorDirty] = useState(false);
+  const [isConfigDirty, setIsConfigDirty] = useState(false);
+  const [isSettingsDirty, setIsSettingsDirty] = useState(false);
+
+  const lastLoadedDoorKeyRef = useRef<string | null>(null);
+  const wasOpenRef = useRef(false);
+
+  const formatSaveError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err);
+    if (raw.includes('offline') || raw.includes('network')) {
+      return 'Kunne ikke gemme, fordi enheden er offline. Tjek internetforbindelsen og prøv igen.';
+    }
+    if (raw.includes('Missing or insufficient permissions') || raw.includes('permission')) {
+      return 'Kunne ikke gemme i databasen (manglende rettigheder eller ugyldigt felt). Prøv at logge ind igen.';
+    }
+    return `Der opstod en fejl under lagring, så ændringen blev ikke gemt: ${raw}`;
+  };
 
   useEffect(() => {
     setSelectedDay(initialDayToEdit);
@@ -112,28 +129,55 @@ export function AdminDrawer({
     if (open) {
       setActiveTab(initialTab);
       setSaveNotice(null);
+      setSaveError(null);
+    } else {
+      lastLoadedDoorKeyRef.current = null;
+      wasOpenRef.current = false;
+      setIsDoorDirty(false);
+      setIsConfigDirty(false);
+      setIsSettingsDirty(false);
     }
   }, [initialTab, open]);
 
   useEffect(() => {
-    setCfgTitle(config.title);
-    setCfgSubtitle(config.subtitle);
-    setCfgRecipient(config.recipientName);
-    setCfgHelper(config.helperName);
-    setCfgDoorsHeading(config.doorsHeading ?? 'December-lågerne');
-    setCfgDoorsSubheading(
-      config.doorsSubheading ?? 'Tryk på en låge for at se dagens opgave'
-    );
-    setCfgHeroImage(config.heroImage ?? '');
-    setCfgDefaultGiftImage(config.defaultGiftImage ?? '');
-    setCfgDefaultRavenImage(config.defaultRavenImage ?? '');
-    setCfgLockMode(config.dailyLockMode);
-    setAllowedEmails(config.allowedEmails);
-  }, [config]);
+    if (!open) return;
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+
+    if (justOpened || !isConfigDirty) {
+      setCfgTitle(config.title);
+      setCfgSubtitle(config.subtitle);
+      setCfgRecipient(config.recipientName);
+      setCfgHelper(config.helperName);
+      setCfgDoorsHeading(config.doorsHeading ?? 'December-lågerne');
+      setCfgDoorsSubheading(
+        config.doorsSubheading ?? 'Tryk på en låge for at se dagens opgave'
+      );
+      setCfgHeroImage(config.heroImage ?? '');
+      setCfgDefaultGiftImage(config.defaultGiftImage ?? '');
+      setCfgDefaultRavenImage(config.defaultRavenImage ?? '');
+      if (justOpened) setIsConfigDirty(false);
+    }
+
+    if (justOpened || !isSettingsDirty) {
+      setCfgLockMode(config.dailyLockMode);
+      setAllowedEmails(config.allowedEmails);
+      if (justOpened) setIsSettingsDirty(false);
+    }
+  }, [config, open, isConfigDirty, isSettingsDirty]);
 
   useEffect(() => {
+    if (!open) return;
     const found = doors.find((d) => d.day === selectedDay);
     if (!found) return;
+
+    const loadKey = `${selectedDay}`;
+    const switchedDay = lastLoadedDoorKeyRef.current !== loadKey;
+    if (!switchedDay && isDoorDirty) {
+      return;
+    }
+
+    lastLoadedDoorKeyRef.current = loadKey;
     setTitle(found.title);
     setNisseMessage(found.nisseMessage);
     setTaskType(found.taskType);
@@ -142,14 +186,17 @@ export function AdminDrawer({
     setQuizOptionsText(found.quizOptions.join('\n'));
     setCorrectOptionIndex(found.correctOptionIndex);
     setHint(found.hint);
-    setRavenTask(found.ravenTask);
-    setRavenButtonLabel(found.ravenButtonLabel);
     setHidingSpot(found.hidingSpot);
     setGiftNote(found.giftNote);
     setTaskImage(found.taskImage ?? '');
     setRevealImage(found.revealImage ?? '');
-    setSaveNotice(null);
-  }, [selectedDay, doors]);
+    setIsDoorDirty(false);
+
+    if (switchedDay) {
+      setSaveNotice(null);
+      setSaveError(null);
+    }
+  }, [selectedDay, doors, open, isDoorDirty]);
 
   if (!open) return null;
 
@@ -160,6 +207,7 @@ export function AdminDrawer({
 
     setSaving(true);
     setSaveNotice(null);
+    setSaveError(null);
     try {
       const parsedAnswers = acceptedAnswersText
         .split(',')
@@ -183,8 +231,8 @@ export function AdminDrawer({
           Math.max(0, parsedOptions.length - 1)
         ),
         hint,
-        ravenTask,
-        ravenButtonLabel,
+        ravenTask: current.ravenTask || 'Hjælp mor med dagens opgave!',
+        ravenButtonLabel: current.ravenButtonLabel || 'Hjælp aktiveret!',
         hidingSpot,
         giftNote,
         taskImage,
@@ -192,7 +240,10 @@ export function AdminDrawer({
         ownerUid: current.ownerUid,
         allowedEmails: config.allowedEmails,
       });
-      setSaveNotice(`Låge ${selectedDay} (tekster og billeder) er gemt i skyen!`);
+      setIsDoorDirty(false);
+      setSaveNotice(`Låge ${selectedDay} (tekster og billeder) er gemt i databasen!`);
+    } catch (err) {
+      setSaveError(formatSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -202,6 +253,7 @@ export function AdminDrawer({
     e.preventDefault();
     setSaving(true);
     setSaveNotice(null);
+    setSaveError(null);
     try {
       await saveCalendarConfig(config, {
         title: cfgTitle,
@@ -214,7 +266,10 @@ export function AdminDrawer({
         defaultGiftImage: cfgDefaultGiftImage,
         defaultRavenImage: cfgDefaultRavenImage,
       });
-      setSaveNotice('Forsidetekster og billeder er gemt i skyen!');
+      setIsConfigDirty(false);
+      setSaveNotice('Forsidetekster og billeder er gemt i databasen!');
+    } catch (err) {
+      setSaveError(formatSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -224,12 +279,16 @@ export function AdminDrawer({
     e.preventDefault();
     setSaving(true);
     setSaveNotice(null);
+    setSaveError(null);
     try {
       await saveCalendarConfig(config, {
         dailyLockMode: cfgLockMode,
         allowedEmails,
       });
-      setSaveNotice('Regler og adgang er gemt!');
+      setIsSettingsDirty(false);
+      setSaveNotice('Regler og adgang er gemt i databasen!');
+    } catch (err) {
+      setSaveError(formatSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -240,6 +299,8 @@ export function AdminDrawer({
     if (!clean || !clean.includes('@')) return;
     if (!allowedEmails.includes(clean)) {
       setAllowedEmails([...allowedEmails, clean].slice(0, 10));
+      setIsSettingsDirty(true);
+      setSaveNotice(null);
     }
     setNewEmail('');
   };
@@ -247,6 +308,8 @@ export function AdminDrawer({
   const handleRemoveEmail = (emailToRemove: string) => {
     if (emailToRemove.toLowerCase() === config.ownerEmail.toLowerCase()) return;
     setAllowedEmails(allowedEmails.filter((e) => e !== emailToRemove));
+    setIsSettingsDirty(true);
+    setSaveNotice(null);
   };
 
   const handleResetProgress = async () => {
@@ -255,11 +318,15 @@ export function AdminDrawer({
       return;
     }
     setSaving(true);
+    setSaveNotice(null);
+    setSaveError(null);
     try {
       onResetTestSandbox?.();
       await resetAllProgress();
       setConfirmReset(false);
       setSaveNotice('Alle løste låger (både test og gemt fremskridt) er nulstillet.');
+    } catch (err) {
+      setSaveError(formatSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -281,7 +348,7 @@ export function AdminDrawer({
         <div className="px-4 sm:px-5 py-3 border-b border-[#E4D9C8] flex items-center justify-between gap-3 bg-[#143326] text-[#FFFDF9] shrink-0">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] sm:text-xs text-[#F3E7CF] truncate">
-              Redigering & Test · Kode Jul2026
+              Redigering & Test · Kode jul2026
             </div>
             <h2
               id="admin-drawer-title"
@@ -429,6 +496,16 @@ export function AdminDrawer({
 
           {/* Form Content */}
           <div className="p-4 sm:p-5 space-y-5">
+          {saveError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 text-sm font-medium text-[#A61C24] bg-[#A61C24]/10 border border-[#A61C24]/35 rounded-xl px-4 py-3 break-words"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{saveError}</span>
+            </div>
+          )}
+
           {saveNotice && (
             <div className="flex items-center gap-2 text-sm font-medium text-[#143326] bg-[#F3E7CF]/70 border border-[#C6923A] rounded-xl px-4 py-3">
               <Check className="w-4 h-4 shrink-0" />
@@ -440,8 +517,15 @@ export function AdminDrawer({
             <form onSubmit={handleSaveDoor} className="space-y-5">
               {/* Day Selector Grid */}
               <div>
-                <div className="text-xs font-semibold text-[#6B5A50] mb-2">
-                  Vælg låge at redigere
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="text-xs font-semibold text-[#6B5A50]">
+                    Vælg låge at redigere
+                  </div>
+                  {isDoorDirty && (
+                    <span className="text-[11px] font-semibold text-[#A61C24] bg-[#A61C24]/10 px-2 py-0.5 rounded-md">
+                      Ugemte ændringer i låge {selectedDay}
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
                   {Array.from({ length: 24 }, (_, i) => i + 1).map((dayNum) => {
@@ -474,7 +558,12 @@ export function AdminDrawer({
                     required
                     maxLength={100}
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                   />
                 </div>
@@ -484,7 +573,12 @@ export function AdminDrawer({
                   </label>
                   <select
                     value={taskType}
-                    onChange={(e) => setTaskType(e.target.value as TaskType)}
+                    onChange={(e) => {
+                      setTaskType(e.target.value as TaskType);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                   >
                     <option value="riddle">Gåde med svarfelt</option>
@@ -496,29 +590,49 @@ export function AdminDrawer({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#574942] mb-1">
-                  Drillenissens hilsen
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-[#574942]">
+                    Drillenissens hilsen
+                  </label>
+                  <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                    {nisseMessage.length}/1200
+                  </span>
+                </div>
                 <textarea
-                  rows={2}
+                  rows={3}
                   required
-                  maxLength={400}
+                  maxLength={1200}
                   value={nisseMessage}
-                  onChange={(e) => setNisseMessage(e.target.value)}
+                  onChange={(e) => {
+                    setNisseMessage(e.target.value);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#574942] mb-1">
-                  Dagens opgave / spørgsmål
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-[#574942]">
+                    Dagens opgave / spørgsmål
+                  </label>
+                  <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                    {prompt.length}/1200
+                  </span>
+                </div>
                 <textarea
-                  rows={3}
+                  rows={4}
                   required
-                  maxLength={500}
+                  maxLength={1200}
                   value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
+                  onChange={(e) => {
+                    setPrompt(e.target.value);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                 />
               </div>
@@ -527,7 +641,12 @@ export function AdminDrawer({
                 label={`Opgave-billede til låge ${selectedDay} (valgfrit)`}
                 helperText="Vises sammen med dagens gåde eller skattejagt — f.eks. et billede af et drille-spor eller Raven."
                 value={taskImage}
-                onChange={setTaskImage}
+                onChange={(val) => {
+                  setTaskImage(val);
+                  setIsDoorDirty(true);
+                  setSaveNotice(null);
+                  setSaveError(null);
+                }}
               />
 
               {taskType === 'riddle' && (
@@ -538,7 +657,12 @@ export function AdminDrawer({
                   <input
                     type="text"
                     value={acceptedAnswersText}
-                    onChange={(e) => setAcceptedAnswersText(e.target.value)}
+                    onChange={(e) => {
+                      setAcceptedAnswersText(e.target.value);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                   />
                 </div>
@@ -553,7 +677,12 @@ export function AdminDrawer({
                     <textarea
                       rows={3}
                       value={quizOptionsText}
-                      onChange={(e) => setQuizOptionsText(e.target.value)}
+                      onChange={(e) => {
+                        setQuizOptionsText(e.target.value);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -566,9 +695,12 @@ export function AdminDrawer({
                       min={1}
                       max={6}
                       value={correctOptionIndex + 1}
-                      onChange={(e) =>
-                        setCorrectOptionIndex(Math.max(0, Number(e.target.value) - 1))
-                      }
+                      onChange={(e) => {
+                        setCorrectOptionIndex(Math.max(0, Number(e.target.value) - 1));
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -581,44 +713,16 @@ export function AdminDrawer({
                 </label>
                 <input
                   type="text"
-                  maxLength={300}
+                  maxLength={600}
                   value={hint}
-                  onChange={(e) => setHint(e.target.value)}
+                  onChange={(e) => {
+                    setHint(e.target.value);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                 />
-              </div>
-
-              {/* Raven helper */}
-              <div className="bg-[#F3E7CF]/45 border border-[#C6923A]/50 rounded-2xl p-4 space-y-3">
-                <div className="text-xs font-semibold text-[#7A5416]">
-                  {config.helperName}s hjælpe-mission (3 år)
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Opgave til {config.helperName}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={300}
-                    value={ravenTask}
-                    onChange={(e) => setRavenTask(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Knaptekst for {config.helperName}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={80}
-                    value={ravenButtonLabel}
-                    onChange={(e) => setRavenButtonLabel(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
-                  />
-                </div>
               </div>
 
               {/* Hiding spot reveal */}
@@ -627,15 +731,25 @@ export function AdminDrawer({
                   Afsløring når opgaven er løst
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Ledetråd & gemmested (brug evt. "Ledetråd: ..." og på næste linje "Gemmested: ...")
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-[#574942]">
+                      Ledetråd & gemmested (brug evt. "Ledetråd: ..." og på næste linje "Gemmested: ...")
+                    </label>
+                    <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                      {hidingSpot.length}/1000
+                    </span>
+                  </div>
                   <textarea
                     rows={3}
                     required
-                    maxLength={400}
+                    maxLength={1000}
                     value={hidingSpot}
-                    onChange={(e) => setHidingSpot(e.target.value)}
+                    onChange={(e) => {
+                      setHidingSpot(e.target.value);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
                   />
                 </div>
@@ -645,9 +759,14 @@ export function AdminDrawer({
                   </label>
                   <input
                     type="text"
-                    maxLength={400}
+                    maxLength={600}
                     value={giftNote}
-                    onChange={(e) => setGiftNote(e.target.value)}
+                    onChange={(e) => {
+                      setGiftNote(e.target.value);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
                   />
                 </div>
@@ -657,7 +776,12 @@ export function AdminDrawer({
                   helperText="Erstatter standard gavebilledet, når dagens opgave er løst."
                   value={revealImage}
                   fallbackPreviewSrc={cfgDefaultGiftImage || DEFAULT_GIFT_IMG}
-                  onChange={setRevealImage}
+                  onChange={(val) => {
+                    setRevealImage(val);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                 />
               </div>
 
@@ -667,7 +791,13 @@ export function AdminDrawer({
                 className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Gemmer...' : `Gem låge ${selectedDay}`}</span>
+                <span>
+                  {saving
+                    ? 'Gemmer...'
+                    : isDoorDirty
+                      ? `Gem ændringer i låge ${selectedDay}`
+                      : `Gem låge ${selectedDay}`}
+                </span>
               </button>
             </form>
           )}
@@ -684,22 +814,37 @@ export function AdminDrawer({
                     required
                     maxLength={100}
                     value={cfgTitle}
-                    onChange={(e) => setCfgTitle(e.target.value)}
+                    onChange={(e) => {
+                      setCfgTitle(e.target.value);
+                      setIsConfigDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Undertitel / Nisse-historie på forsiden
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-[#574942]">
+                      Undertitel / Nisse-historie på forsiden
+                    </label>
+                    <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                      {cfgSubtitle.length}/1200
+                    </span>
+                  </div>
                   <textarea
-                    rows={2}
+                    rows={7}
                     required
-                    maxLength={240}
+                    maxLength={1200}
                     value={cfgSubtitle}
-                    onChange={(e) => setCfgSubtitle(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                    onChange={(e) => {
+                      setCfgSubtitle(e.target.value);
+                      setIsConfigDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] leading-relaxed"
                   />
                 </div>
 
@@ -713,7 +858,12 @@ export function AdminDrawer({
                       required
                       maxLength={60}
                       value={cfgRecipient}
-                      onChange={(e) => setCfgRecipient(e.target.value)}
+                      onChange={(e) => {
+                        setCfgRecipient(e.target.value);
+                        setIsConfigDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -726,7 +876,12 @@ export function AdminDrawer({
                       required
                       maxLength={60}
                       value={cfgHelper}
-                      onChange={(e) => setCfgHelper(e.target.value)}
+                      onChange={(e) => {
+                        setCfgHelper(e.target.value);
+                        setIsConfigDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -741,7 +896,12 @@ export function AdminDrawer({
                       type="text"
                       maxLength={100}
                       value={cfgDoorsHeading}
-                      onChange={(e) => setCfgDoorsHeading(e.target.value)}
+                      onChange={(e) => {
+                        setCfgDoorsHeading(e.target.value);
+                        setIsConfigDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -753,7 +913,12 @@ export function AdminDrawer({
                       type="text"
                       maxLength={160}
                       value={cfgDoorsSubheading}
-                      onChange={(e) => setCfgDoorsSubheading(e.target.value)}
+                      onChange={(e) => {
+                        setCfgDoorsSubheading(e.target.value);
+                        setIsConfigDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                     />
                   </div>
@@ -770,7 +935,12 @@ export function AdminDrawer({
                   helperText="Vises øverst på kalenderen for Mette Mi og Raven."
                   value={cfgHeroImage}
                   fallbackPreviewSrc={DEFAULT_HERO_IMG}
-                  onChange={setCfgHeroImage}
+                  onChange={(val) => {
+                    setCfgHeroImage(val);
+                    setIsConfigDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                 />
 
                 <ImageFieldEditor
@@ -778,7 +948,12 @@ export function AdminDrawer({
                   helperText="Vises når en låge løses (medmindre lågen har sit eget billede)."
                   value={cfgDefaultGiftImage}
                   fallbackPreviewSrc={DEFAULT_GIFT_IMG}
-                  onChange={setCfgDefaultGiftImage}
+                  onChange={(val) => {
+                    setCfgDefaultGiftImage(val);
+                    setIsConfigDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                 />
 
                 <ImageFieldEditor
@@ -786,7 +961,12 @@ export function AdminDrawer({
                   helperText={`Lille billede i ${cfgHelper || 'Raven'}s hjælpe-hjørne inde i lågerne.`}
                   value={cfgDefaultRavenImage}
                   fallbackPreviewSrc={DEFAULT_RAVEN_IMG}
-                  onChange={setCfgDefaultRavenImage}
+                  onChange={(val) => {
+                    setCfgDefaultRavenImage(val);
+                    setIsConfigDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                 />
               </div>
 
@@ -796,7 +976,13 @@ export function AdminDrawer({
                 className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Gemmer...' : 'Gem tekster og billeder'}</span>
+                <span>
+                  {saving
+                    ? 'Gemmer...'
+                    : isConfigDirty
+                      ? 'Gem ændringer (forside & billeder)'
+                      : 'Gem tekster og billeder'}
+                </span>
               </button>
             </form>
           )}
@@ -809,7 +995,12 @@ export function AdminDrawer({
                 </label>
                 <select
                   value={cfgLockMode}
-                  onChange={(e) => setCfgLockMode(e.target.value as DailyLockMode)}
+                  onChange={(e) => {
+                    setCfgLockMode(e.target.value as DailyLockMode);
+                    setIsSettingsDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
                 >
                   <option value="strict_daily">

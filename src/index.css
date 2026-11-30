@@ -5,16 +5,16 @@
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-linen: #F8F4EC;
+  --color-linen: #0E2544;
   --color-paper: #FFFDF9;
-  --color-spruce: #143326;
-  --color-spruce-soft: #1E4635;
-  --color-crimson: #A61C24;
-  --color-crimson-hover: #8C151C;
-  --color-brass: #C6923A;
-  --color-brass-soft: #F3E7CF;
+  --color-spruce: #14422D;
+  --color-spruce-soft: #1C5A3E;
+  --color-crimson: #D6242C;
+  --color-crimson-hover: #B51A22;
+  --color-brass: #F2C964;
+  --color-brass-soft: #FDF2D0;
   --color-walnut: #221A17;
-  --color-sand: #E4D9C8;
+  --color-sand: #E8D5B5;
 }
 
 @layer base {
@@ -30,8 +30,8 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-linen);
-    color: var(--color-walnut);
+    background-color: #0d223f;
+    color: #fffdf9;
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
   }
@@ -39,6 +39,15 @@
   body {
     min-height: 100dvh;
     padding-bottom: env(safe-area-inset-bottom);
+    background-image:
+      radial-gradient(circle at 15% 18%, rgba(255, 253, 249, 0.35) 1px, transparent 1.5px),
+      radial-gradient(circle at 82% 12%, rgba(242, 201, 100, 0.45) 1.5px, transparent 2px),
+      radial-gradient(circle at 42% 32%, rgba(255, 253, 249, 0.25) 1px, transparent 1.5px),
+      radial-gradient(circle at 72% 48%, rgba(255, 253, 249, 0.28) 1px, transparent 1.5px),
+      radial-gradient(circle at 24% 68%, rgba(242, 201, 100, 0.32) 1.5px, transparent 2px),
+      radial-gradient(circle at 88% 76%, rgba(255, 253, 249, 0.28) 1px, transparent 1.5px),
+      linear-gradient(180deg, #0b203c 0%, #143661 52%, #194575 100%);
+    background-attachment: fixed;
   }
 
   /* Prevent automatic zoom on iPhone Safari when tapping form fields */

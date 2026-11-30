@@ -14,8 +14,8 @@
         "subtitle": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 240,
-          "description": "Subtitle storyline for Mette Mi and Raven."
+          "maxLength": 1200,
+          "description": "Frontpage welcome story from Rudolfus for Mette Mi, Kim, and Raven."
         },
         "recipientName": {
           "type": "string",
@@ -123,7 +123,7 @@
         "nisseMessage": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 400,
+          "maxLength": 1200,
           "description": "Playful greeting from Drillenissen."
         },
         "taskType": {
@@ -134,7 +134,7 @@
         "prompt": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 500,
+          "maxLength": 1200,
           "description": "The riddle, quiz question, or mission text."
         },
         "acceptedAnswers": {
@@ -152,8 +152,8 @@
         "hint": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 300,
-          "description": "Optional helper hint unlocked with Raven."
+          "maxLength": 600,
+          "description": "Optional helper hint."
         },
         "ravenTask": {
           "type": "string",
@@ -170,13 +170,13 @@
         "hidingSpot": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 400,
+          "maxLength": 1000,
           "description": "Revealed hiding spot clue where Drillenissen hid today's gift."
         },
         "giftNote": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 400,
+          "maxLength": 600,
           "description": "Optional personal gift note revealed alongside the hiding spot."
         },
         "taskImage": {

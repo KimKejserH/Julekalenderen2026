@@ -81,6 +81,9 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
                 if (error) setError(null);
               }}
               placeholder="Indtast kode..."
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoFocus
               className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-[#221A17] focus:outline-none focus:border-[#A61C24]"
             />

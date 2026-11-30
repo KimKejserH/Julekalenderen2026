@@ -4,9 +4,9 @@ export const DEFAULT_CONFIG_BASE: Omit<
   CalendarConfig,
   'ownerUid' | 'ownerEmail' | 'allowedEmails' | 'createdAt' | 'updatedAt'
 > = {
-  title: 'Drillenissen på spil',
+  title: 'Drillenissen på Dyrlægerækken',
   subtitle:
-    'Drillenissen giver mor gaver, men har gemt dem rundt omkring i huset! Løs dagens opgave sammen med Raven for at få en ledetråd til, hvor pakken gemmer sig.',
+    'Hej med jer! Jeg hedder Rudolfus, og jeg er flyttet ind hos jer her i december. Jeg har hørt, at mor fortjener lidt ekstra forkælelse og nogle gaver i den travle juletid.\n\nJeg er jo en drillenisse, så jeg har gemt alle mors gaver rundt omkring i huset. Hver dag får I en lille opgave. Når I har løst den, får I et hint, der hjælper jer med at finde dagens gave.\n\nKan mor, far og Raven mon klare nissens opgaver og finde alle gaverne inden jul? 🎄',
   recipientName: 'Mette Mi',
   helperName: 'Raven',
   dailyLockMode: 'strict_daily',
@@ -22,7 +22,7 @@ export const DEFAULT_DOOR_TEMPLATES: DoorTemplate[] = [
       'Ho ho hov! Nu er december begyndt, og julen kan godt blive dyr. Derfor har jeg fundet en lille gave, som måske kan hjælpe mor med julebudgettet. Men jeg har gemt den godt! Raven, vil du hjælpe mor med at regne?',
     taskType: 'riddle',
     prompt:
-      'Nissen har 2 pebernødder. Så finder han 1 mere. Hvor mange har han nu?',
+      'Nissen har 2 pebernødder. Så finder han 1 mere. Hvor mange har han nu?\n\nLad Raven tælle tre pebernødder, fingre eller klodser sammen med mor.',
     acceptedAnswers: ['3', 'tre', '3 pebernødder', 'tre pebernødder'],
     quizOptions: [],
     correctOptionIndex: 0,

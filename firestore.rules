@@ -92,7 +92,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidString(data.title, 1, 100)
-        && isValidString(data.subtitle, 1, 240)
+        && isValidString(data.subtitle, 1, 1200)
         && isValidString(data.recipientName, 1, 60)
         && isValidString(data.helperName, 1, 60)
         && (!('doorsHeading' in data) || isValidString(data.doorsHeading, 0, 100))
@@ -124,17 +124,17 @@ service cloud.firestore {
         ])
         && data.day is int && data.day >= 1 && data.day <= 24
         && isValidString(data.title, 1, 100)
-        && isValidString(data.nisseMessage, 1, 400)
+        && isValidString(data.nisseMessage, 1, 1200)
         && data.taskType in ['riddle', 'quiz', 'hunt', 'kindness']
-        && isValidString(data.prompt, 1, 500)
+        && isValidString(data.prompt, 1, 1200)
         && isValidStringList(data.acceptedAnswers, 10)
         && isValidStringList(data.quizOptions, 6)
         && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
-        && isValidString(data.hint, 0, 300)
+        && isValidString(data.hint, 0, 600)
         && isValidString(data.ravenTask, 1, 300)
         && isValidString(data.ravenButtonLabel, 1, 80)
-        && isValidString(data.hidingSpot, 1, 400)
-        && isValidString(data.giftNote, 0, 400)
+        && isValidString(data.hidingSpot, 1, 1000)
+        && isValidString(data.giftNote, 0, 600)
         && (!('taskImage' in data) || isValidString(data.taskImage, 0, 200000))
         && (!('revealImage' in data) || isValidString(data.revealImage, 0, 200000))
         && isValidId(data.ownerUid)

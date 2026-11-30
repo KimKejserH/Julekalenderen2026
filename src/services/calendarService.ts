@@ -106,11 +106,17 @@ export async function saveCalendarConfig(
     return '';
   };
 
+  const prevAllowedSorted = [...config.allowedEmails].map((e) => e.trim().toLowerCase()).sort().join(',');
+  const nextAllowedSorted = [...nextAllowed].sort().join(',');
+  const allowedEmailsChanged =
+    updates.allowedEmails !== undefined && prevAllowedSorted !== nextAllowedSorted;
+
   try {
     const batch = writeBatch(db);
     batch.update(calendarRef, {
-      title: (updates.title ?? config.title).trim().slice(0, 100) || 'Drillenissen på spil',
-      subtitle: (updates.subtitle ?? config.subtitle).trim().slice(0, 240),
+      title: (updates.title ?? config.title).trim().slice(0, 100) || 'Drillenissen på Dyrlægerækken',
+      subtitle:
+        (updates.subtitle ?? config.subtitle).trim().slice(0, 1200) || config.subtitle,
       recipientName:
         (updates.recipientName ?? config.recipientName).trim().slice(0, 60) || 'Mette Mi',
       helperName: (updates.helperName ?? config.helperName).trim().slice(0, 60) || 'Raven',
@@ -126,21 +132,23 @@ export async function saveCalendarConfig(
       updatedAt: serverTimestamp(),
     });
 
-    const doorsSnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'doors'));
-    doorsSnap.forEach((d) => {
-      batch.update(d.ref, {
-        allowedEmails: nextAllowed,
-        updatedAt: serverTimestamp(),
+    if (allowedEmailsChanged) {
+      const doorsSnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'doors'));
+      doorsSnap.forEach((d) => {
+        batch.update(d.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
       });
-    });
 
-    const progressSnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'progress'));
-    progressSnap.forEach((p) => {
-      batch.update(p.ref, {
-        allowedEmails: nextAllowed,
-        updatedAt: serverTimestamp(),
+      const progressSnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'progress'));
+      progressSnap.forEach((p) => {
+        batch.update(p.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
       });
-    });
+    }
 
     await batch.commit();
   } catch (error) {
@@ -285,8 +293,8 @@ export async function importBackupPlan(
     const calendarRef = doc(db, 'calendars', CALENDAR_ID);
     if (existingConfig) {
       await updateDoc(calendarRef, {
-        title: (plan.config.title || 'Drillenissen på spil').slice(0, 100),
-        subtitle: (plan.config.subtitle || '').slice(0, 240),
+        title: (plan.config.title || 'Drillenissen på Dyrlægerækken').slice(0, 100),
+        subtitle: (plan.config.subtitle || '').slice(0, 1200),
         recipientName: (plan.config.recipientName || 'Mette Mi').slice(0, 60),
         helperName: (plan.config.helperName || 'Raven').slice(0, 60),
         doorsHeading: (plan.config.doorsHeading ?? '').slice(0, 100),
@@ -300,8 +308,8 @@ export async function importBackupPlan(
       });
     } else {
       await setDoc(calendarRef, {
-        title: (plan.config.title || 'Drillenissen på spil').slice(0, 100),
-        subtitle: (plan.config.subtitle || '').slice(0, 240),
+        title: (plan.config.title || 'Drillenissen på Dyrlægerækken').slice(0, 100),
+        subtitle: (plan.config.subtitle || '').slice(0, 1200),
         recipientName: (plan.config.recipientName || 'Mette Mi').slice(0, 60),
         helperName: (plan.config.helperName || 'Raven').slice(0, 60),
         doorsHeading: (plan.config.doorsHeading ?? '').slice(0, 100),

@@ -113,6 +113,15 @@ export function ImageFieldEditor({
             }
             className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-xs text-[#221A17] placeholder:text-[#8E7D72]"
           />
+          {value.trim() &&
+            !value.trim().startsWith('data:image/') &&
+            !value.trim().startsWith('https://') &&
+            !value.trim().startsWith('http://') &&
+            !value.trim().startsWith('/') && (
+              <p className="text-[11px] text-[#A61C24]">
+                Billed-linket skal starte med https:// eller http:// for at blive gemt.
+              </p>
+            )}
         </div>
       </div>
 

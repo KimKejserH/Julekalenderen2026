@@ -35,10 +35,12 @@ export function JulehjerteMark({ className = 'w-6 h-6' }: { className?: string }
 
 export function SpruceDivider() {
   return (
-    <div className="flex items-center justify-center gap-4 my-6" aria-hidden="true">
-      <div className="h-px flex-1 bg-[#E4D9C8]" />
-      <JulehjerteMark className="w-5 h-5 opacity-85" />
-      <div className="h-px flex-1 bg-[#E4D9C8]" />
+    <div className="flex items-center justify-center gap-4 my-4" aria-hidden="true">
+      <div className="h-px flex-1 bg-[#F2C964]/45" />
+      <div className="w-8 h-8 rounded-full bg-[#FFFDF9]/95 border border-[#F2C964] flex items-center justify-center shadow-sm">
+        <JulehjerteMark className="w-5 h-5" />
+      </div>
+      <div className="h-px flex-1 bg-[#F2C964]/45" />
     </div>
   );
 }

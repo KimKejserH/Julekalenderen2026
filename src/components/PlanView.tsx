@@ -108,19 +108,19 @@ export function PlanView({
   };
 
   return (
-    <section className="max-w-6xl mx-auto px-safe py-6 sm:py-8 space-y-6 overflow-x-clip">
+    <section className="max-w-6xl mx-auto px-safe py-6 sm:py-8 space-y-6 overflow-x-clip text-[#221A17]">
       {/* Header row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E4D9C8] pb-6">
+      <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/75 rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row md:items-end justify-between gap-4 shadow-lg">
         <div className="space-y-2 min-w-0">
           <button
             type="button"
             onClick={onBackToCalendar}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#A61C24] hover:underline min-h-[44px] cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#C91D24] hover:underline min-h-[44px] cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Tilbage til julekalenderen</span>
           </button>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#143326] text-balance break-words">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] text-balance break-words">
             December-plan & Backup
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B5A50]">
@@ -139,10 +139,10 @@ export function PlanView({
             <button
               type="button"
               onClick={onRequestAdminUnlock}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-xs font-semibold hover:bg-[#B51A22] flex items-center gap-2 cursor-pointer"
             >
               <KeyRound className="w-4 h-4 shrink-0" />
-              <span>Lås gemmesteder op (Jul2026)</span>
+              <span>Lås gemmesteder op (jul2026)</span>
             </button>
           ) : (
             <>
@@ -159,7 +159,7 @@ export function PlanView({
                 type="button"
                 disabled={importing}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#A61C24] text-white text-xs font-semibold hover:bg-[#8C151C] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-white text-xs font-semibold hover:bg-[#B51A22] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
               >
                 <Upload className="w-4 h-4 shrink-0" />
                 <span>{importing ? 'Importerer...' : 'Importer JSON'}</span>
@@ -177,7 +177,7 @@ export function PlanView({
       </div>
 
       {statusMessage && (
-        <div className="text-sm text-[#143326] bg-[#F3E7CF]/65 border border-[#C6923A] rounded-xl px-4 py-3 break-words">
+        <div className="text-sm text-[#143326] bg-[#FDF4DC] border-2 border-[#F2C964] rounded-xl px-4 py-3 break-words shadow-sm">
           {statusMessage}
         </div>
       )}
