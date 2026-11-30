@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDoorId(doorId) {
+      return doorId is string && doorId.matches('^day_(0[1-9]|1[0-9]|2[0-4])$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email.lower() == 'kimkejserh@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function calendarDoc(calendarId) {
+      return get(/databases/$(database)/documents/calendars/$(calendarId));
+    }
+
+    function calendarExists(calendarId) {
+      return exists(/databases/$(database)/documents/calendars/$(calendarId));
+    }
+
+    function isCalendarOwner(calendarId) {
+      return isSignedIn()
+        && calendarExists(calendarId)
+        && (isAdmin() || calendarDoc(calendarId).data.ownerUid == request.auth.uid);
+    }
+
+    function isCalendarMember(calendarId) {
+      return isSignedIn()
+        && calendarExists(calendarId)
+        && (
+          isAdmin()
+          || calendarDoc(calendarId).data.ownerUid == request.auth.uid
+          || request.auth.token.email in calendarDoc(calendarId).data.allowedEmails
+          || request.auth.token.email.lower() in calendarDoc(calendarId).data.allowedEmails
+        );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmailList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 120));
+    }
+
+    function isValidCalendarConfig(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'recipientName', 'helperName', 'dailyLockMode',
+          'ownerUid', 'ownerEmail', 'allowedEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subtitle', 'recipientName', 'helperName',
+          'doorsHeading', 'doorsSubheading',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'dailyLockMode', 'ownerUid', 'ownerEmail', 'allowedEmails',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.subtitle, 1, 240)
+        && isValidString(data.recipientName, 1, 60)
+        && isValidString(data.helperName, 1, 60)
+        && (!('doorsHeading' in data) || isValidString(data.doorsHeading, 0, 100))
+        && (!('doorsSubheading' in data) || isValidString(data.doorsSubheading, 0, 160))
+        && (!('heroImage' in data) || isValidString(data.heroImage, 0, 200000))
+        && (!('defaultGiftImage' in data) || isValidString(data.defaultGiftImage, 0, 200000))
+        && (!('defaultRavenImage' in data) || isValidString(data.defaultRavenImage, 0, 200000))
+        && data.dailyLockMode in ['strict_daily', 'catch_up']
+        && isValidId(data.ownerUid)
+        && isValidString(data.ownerEmail, 3, 128)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarDoor(data) {
+      return data.keys().hasAll([
+          'day', 'title', 'nisseMessage', 'taskType', 'prompt',
+          'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
+          'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
+          'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'day', 'title', 'nisseMessage', 'taskType', 'prompt',
+          'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
+          'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
+          'taskImage', 'revealImage',
+          'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.day is int && data.day >= 1 && data.day <= 24
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.nisseMessage, 1, 400)
+        && data.taskType in ['riddle', 'quiz', 'hunt', 'kindness']
+        && isValidString(data.prompt, 1, 500)
+        && isValidStringList(data.acceptedAnswers, 10)
+        && isValidStringList(data.quizOptions, 6)
+        && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
+        && isValidString(data.hint, 0, 300)
+        && isValidString(data.ravenTask, 1, 300)
+        && isValidString(data.ravenButtonLabel, 1, 80)
+        && isValidString(data.hidingSpot, 1, 400)
+        && isValidString(data.giftNote, 0, 400)
+        && (!('taskImage' in data) || isValidString(data.taskImage, 0, 200000))
+        && (!('revealImage' in data) || isValidString(data.revealImage, 0, 200000))
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDoorProgress(data) {
+      return data.keys().hasAll([
+          'day', 'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid',
+          'ownerUid', 'allowedEmails', 'solvedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'day', 'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid',
+          'ownerUid', 'allowedEmails', 'solvedAt', 'updatedAt'
+        ])
+        && data.day is int && data.day >= 1 && data.day <= 24
+        && data.solved is bool
+        && data.ravenHelped is bool
+        && isValidString(data.openedDateKey, 1, 20)
+        && isValidId(data.solvedByUid)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.solvedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
+      allow list: if false;
+      allow create, update, delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /calendars/{calendarId} {
+      allow get: if isSignedIn() && isValidId(calendarId) && (
+        isAdmin()
+        || (resource != null && (
+          existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        ))
+      );
+      allow list: if isSignedIn() && (
+        isBootstrappedAdmin()
+        || existing().ownerUid == request.auth.uid
+        || request.auth.token.email in existing().allowedEmails
+      );
+      allow create: if isSignedIn()
+        && isValidId(calendarId)
+        && isValidCalendarConfig(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isBootstrappedAdmin());
+      allow update: if isSignedIn()
+        && isValidId(calendarId)
+        && isValidCalendarConfig(incoming())
+        && (isAdmin() || existing().ownerUid == request.auth.uid)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'recipientName', 'helperName',
+          'doorsHeading', 'doorsSubheading',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'dailyLockMode', 'allowedEmails', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(calendarId) && isAdmin();
+
+      match /doors/{doorId} {
+        allow get: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isCalendarOwner(calendarId)
+          && isValidCalendarDoor(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isCalendarOwner(calendarId)
+          && isValidCalendarDoor(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().day == existing().day
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'nisseMessage', 'taskType', 'prompt',
+            'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
+            'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
+            'taskImage', 'revealImage',
+            'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
+      }
+
+      match /progress/{doorId} {
+        allow get: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isCalendarMember(calendarId)
+          && isValidDoorProgress(incoming())
+          && incoming().solvedByUid == request.auth.uid
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().solvedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isCalendarMember(calendarId)
+          && isValidDoorProgress(incoming())
+          && incoming().day == existing().day
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && (
+            isCalendarOwner(calendarId)
+            || (
+              existing().solved == false
+              && incoming().solvedByUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid', 'solvedAt', 'updatedAt'
+              ])
+            )
+            || (
+              existing().solved == true
+              && incoming().solved == true
+              && incoming().solvedByUid == existing().solvedByUid
+              && incoming().openedDateKey == existing().openedDateKey
+              && incoming().solvedAt == existing().solvedAt
+              && incoming().diff(existing()).affectedKeys().hasOnly(['ravenHelped', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
+      }
+    }
+  }
+}

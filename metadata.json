@@ -1,0 +1,6 @@
+{
+  "name": "Drillenissen på spil",
+  "description": "Digital dansk julekalender 2026 for Mette Mi og Raven, hvor Drillenissen har gemt mors gaver.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

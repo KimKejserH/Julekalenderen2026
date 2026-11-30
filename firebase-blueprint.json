@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "CalendarConfig": {
+      "title": "CalendarConfig",
+      "description": "Configuration for the Danish Christmas calendar Drillenissen på spil.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Main title of the advent calendar."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Subtitle storyline for Mette Mi and Raven."
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Recipient name."
+        },
+        "helperName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Child helper name."
+        },
+        "doorsHeading": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Heading above the 24-door calendar grid."
+        },
+        "doorsSubheading": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Subheading instruction next to the 24-door grid."
+        },
+        "heroImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Custom hero image URL or compressed JPEG data URL."
+        },
+        "defaultGiftImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Custom default gift reveal image URL or compressed JPEG data URL."
+        },
+        "defaultRavenImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Custom default Raven helper image URL or compressed JPEG data URL."
+        },
+        "dailyLockMode": {
+          "type": "string",
+          "enum": ["strict_daily", "catch_up"],
+          "description": "Whether only 1 new door can be solved per day or missed days can also be caught up."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the calendar creator."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "description": "Email of the calendar creator."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "List of Google account emails allowed to view and solve doors (max 10)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "recipientName",
+        "helperName",
+        "dailyLockMode",
+        "ownerUid",
+        "ownerEmail",
+        "allowedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalendarDoor": {
+      "title": "CalendarDoor",
+      "description": "One of the 24 advent calendar doors with riddle, Raven helper mission, custom images, and hiding spot reveal.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "integer",
+          "description": "December day number from 1 to 24."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Short Danish title for this door."
+        },
+        "nisseMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Playful greeting from Drillenissen."
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["riddle", "quiz", "hunt", "kindness"],
+          "description": "Task format required to unlock the hiding spot."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The riddle, quiz question, or mission text."
+        },
+        "acceptedAnswers": {
+          "type": "array",
+          "description": "Accepted lowercase answers for riddle tasks (max 10)."
+        },
+        "quizOptions": {
+          "type": "array",
+          "description": "Multiple-choice options for quiz tasks (max 6)."
+        },
+        "correctOptionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the correct quiz option."
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional helper hint unlocked with Raven."
+        },
+        "ravenTask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Playful 3-year-old helper prompt for Raven."
+        },
+        "ravenButtonLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Button label for Raven's helper action."
+        },
+        "hidingSpot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Revealed hiding spot clue where Drillenissen hid today's gift."
+        },
+        "giftNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Optional personal gift note revealed alongside the hiding spot."
+        },
+        "taskImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown during the day's task."
+        },
+        "revealImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown when the hiding spot is unlocked."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized owner UID for secure list queries."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "Denormalized allowed emails for secure list queries (max 10)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "day",
+        "title",
+        "nisseMessage",
+        "taskType",
+        "prompt",
+        "acceptedAnswers",
+        "quizOptions",
+        "correctOptionIndex",
+        "hint",
+        "ravenTask",
+        "ravenButtonLabel",
+        "hidingSpot",
+        "giftNote",
+        "ownerUid",
+        "allowedEmails",
+        "updatedAt"
+      ]
+    },
+    "DoorProgress": {
+      "title": "DoorProgress",
+      "description": "Completion and hiding-spot unlock state for a single door.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "integer",
+          "description": "December day number from 1 to 24."
+        },
+        "solved": {
+          "type": "boolean",
+          "description": "Whether Mette Mi and Raven have solved today's task."
+        },
+        "ravenHelped": {
+          "type": "boolean",
+          "description": "Whether Raven tapped his helper button on this door."
+        },
+        "openedDateKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Copenhagen calendar date key (YYYY-MM-DD) when solved."
+        },
+        "solvedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who solved the door."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized calendar owner UID."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "Denormalized allowed emails for secure list queries (max 10)."
+        },
+        "solvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the door was solved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "day",
+        "solved",
+        "ravenHelped",
+        "openedDateKey",
+        "solvedByUid",
+        "ownerUid",
+        "allowedEmails",
+        "solvedAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin marker document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "description": "Admin email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/calendars/{calendarId}": {
+      "schema": { "$ref": "#/entities/CalendarConfig" },
+      "description": "Top-level calendar configuration and access list."
+    },
+    "/calendars/{calendarId}/doors/{doorId}": {
+      "schema": { "$ref": "#/entities/CalendarDoor" },
+      "description": "24 individual advent calendar door configurations."
+    },
+    "/calendars/{calendarId}/progress/{doorId}": {
+      "schema": { "$ref": "#/entities/DoorProgress" },
+      "description": "Solved state and Raven helper flags per day."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin registry documents."
+    }
+  }
+}

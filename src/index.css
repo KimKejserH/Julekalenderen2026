@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-linen: #F8F4EC;
+  --color-paper: #FFFDF9;
+  --color-spruce: #143326;
+  --color-spruce-soft: #1E4635;
+  --color-crimson: #A61C24;
+  --color-crimson-hover: #8C151C;
+  --color-brass: #C6923A;
+  --color-brass-soft: #F3E7CF;
+  --color-walnut: #221A17;
+  --color-sand: #E4D9C8;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-linen);
+    color: var(--color-walnut);
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Prevent automatic zoom on iPhone Safari when tapping form fields */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+    max-width: 100%;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+/* Landscape iPhone optimizations (short viewport height) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .landscape-unstick {
+    position: static !important;
+  }
+
+  .landscape-hero-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+  }
+
+  .landscape-hero-media {
+    grid-column: span 5 / span 5 !important;
+    min-height: 180px !important;
+    max-height: 250px !important;
+  }
+
+  .landscape-hero-copy {
+    grid-column: span 7 / span 7 !important;
+    padding: 1.25rem !important;
+  }
+
+  .landscape-door-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 0.625rem !important;
+  }
+
+  .landscape-door-card {
+    min-height: 86px !important;
+    padding: 0.65rem !important;
+  }
+
+  .landscape-sheet-media {
+    max-height: 140px !important;
+  }
+}
