@@ -41,6 +41,7 @@ interface AdminDrawerProps {
   initialDayToEdit?: number;
   initialTab?: AdminTab;
   onNavigateToPlan: () => void;
+  onResetTestSandbox?: () => void;
 }
 
 export function AdminDrawer({
@@ -54,6 +55,7 @@ export function AdminDrawer({
   initialDayToEdit = 1,
   initialTab = 'doors',
   onNavigateToPlan,
+  onResetTestSandbox,
 }: AdminDrawerProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [selectedDay, setSelectedDay] = useState<number>(initialDayToEdit);
@@ -254,9 +256,10 @@ export function AdminDrawer({
     }
     setSaving(true);
     try {
+      onResetTestSandbox?.();
       await resetAllProgress();
       setConfirmReset(false);
-      setSaveNotice('Alle løste låger er nulstillet.');
+      setSaveNotice('Alle løste låger (både test og gemt fremskridt) er nulstillet.');
     } finally {
       setSaving(false);
     }
@@ -339,8 +342,8 @@ export function AdminDrawer({
                 }}
                 className="w-full sm:flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm text-[#221A17]"
               >
-                <option value="real">Rigtig dansk tid (låst før 1. dec)</option>
                 <option value="99">Test alle 24 låger (lås alle op)</option>
+                <option value="real">Rigtig dansk tid (låst før 1. dec)</option>
                 {Array.from({ length: 24 }, (_, idx) => idx + 1).map((d) => (
                   <option key={d} value={String(d)}>
                     Simulér {d}. december 2026
@@ -363,6 +366,17 @@ export function AdminDrawer({
                 </span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onChangeSimulatedDay(99);
+                onClose();
+              }}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Test spillet som Mette (gå til kalender med alle 24 låger åbne)</span>
+            </button>
           </div>
 
           {/* Navigation Tabs (wraps cleanly, zero horizontal scroll) */}

@@ -65,6 +65,7 @@ export default function App() {
   const [adminEditDay, setAdminEditDay] = useState<number>(1);
   const [adminTab, setAdminTab] = useState<AdminTab>('doors');
   const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
+  const [testProgressMap, setTestProgressMap] = useState<Record<number, DoorProgress>>({});
   const [heroImgError, setHeroImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -246,6 +247,7 @@ export default function App() {
     setIsAdminUnlocked(false);
     setAdminDrawerOpen(false);
     setSimulatedDay(null);
+    setTestProgressMap({});
     await signOut(auth);
   };
 
@@ -254,7 +256,10 @@ export default function App() {
     setIsAdminUnlocked(false);
     setAdminDrawerOpen(false);
     setSimulatedDay(null);
+    setTestProgressMap({});
   };
+
+  const effectiveProgressMap = isAdminUnlocked ? testProgressMap : progressMap;
 
   const effectiveDoors = useMemo(() => {
     if (doors.length > 0) return doors;
@@ -273,16 +278,16 @@ export default function App() {
       map[day] = getDoorAvailability({
         day,
         dailyLockMode: lockMode,
-        progressMap,
+        progressMap: effectiveProgressMap,
         simulatedDay: isAdminUnlocked ? simulatedDay : null,
       });
     }
     return map;
-  }, [config?.dailyLockMode, progressMap, isAdminUnlocked, simulatedDay]);
+  }, [config?.dailyLockMode, effectiveProgressMap, isAdminUnlocked, simulatedDay]);
 
   const solvedCount = useMemo(
-    () => Object.values(progressMap).filter((p) => p.solved).length,
-    [progressMap]
+    () => Object.values(effectiveProgressMap).filter((p) => p.solved).length,
+    [effectiveProgressMap]
   );
 
   const todayAvailableDay = useMemo(() => {
@@ -610,13 +615,13 @@ export default function App() {
           <div className="bg-[#143326] text-[#FFFDF9] border-b border-[#1E4635]">
             <div className="max-w-6xl mx-auto px-safe py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-semibold text-[#F3E7CF]">Admin-tilstand aktiv</span>
+                <span className="font-semibold text-[#F3E7CF]">Test-tilstand aktiv</span>
                 <span aria-hidden="true">·</span>
                 <span className="break-words">
                   {simulatedDay === 99
-                    ? 'Test: Alle 24 låger åbne'
+                    ? 'Alle 24 låger åbne (prøvespil gemmes ikke for Mette)'
                     : simulatedDay
-                      ? `Test-dato: ${simulatedDay}. december 2026`
+                      ? `Simulerer ${simulatedDay}. dec (prøvespil gemmes ikke for Mette)`
                       : `Rigtig tid (${copenhagenToday.dateKey})`}
                 </span>
               </div>
@@ -794,7 +799,7 @@ export default function App() {
                                 ? 'Klar nu'
                                 : `${door.day}. dec`}
                           </div>
-                          {isSolved && progressMap[door.day]?.ravenHelped && (
+                          {isSolved && effectiveProgressMap[door.day]?.ravenHelped && (
                             <div className="flex items-center gap-1 text-[10px] text-[#F3E7CF]">
                               <Sparkles className="w-3 h-3 shrink-0" />
                               <span className="truncate">{config.helperName}</span>
@@ -845,7 +850,7 @@ export default function App() {
         <DoorSheet
           door={activeDoor}
           availability={activeDoorDay ? availabilities[activeDoorDay] : null}
-          progress={activeDoorDay ? progressMap[activeDoorDay] : undefined}
+          progress={activeDoorDay ? effectiveProgressMap[activeDoorDay] : undefined}
           recipientName={config.recipientName}
           helperName={config.helperName}
           defaultGiftImage={config.defaultGiftImage}
@@ -856,23 +861,62 @@ export default function App() {
             setAdminTab('doors');
             setAdminDrawerOpen(true);
           }}
+          onResetTestDoor={(day) => {
+            setTestProgressMap((prev) => {
+              const next = { ...prev };
+              delete next[day];
+              return next;
+            });
+          }}
           onClose={() => setActiveDoorDay(null)}
           onRavenHelp={async (day) => {
+            const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
+            if (isAdminUnlocked) {
+              setTestProgressMap((prev) => ({
+                ...prev,
+                [day]: {
+                  day,
+                  solved: prev[day]?.solved ?? false,
+                  ravenHelped: true,
+                  openedDateKey: prev[day]?.openedDateKey ?? effectiveDateKey,
+                  solvedByUid: user.uid,
+                  ownerUid: config.ownerUid,
+                  allowedEmails: config.allowedEmails,
+                },
+              }));
+              return;
+            }
             await recordRavenHelper({
               day,
               user,
               config,
               existingProgress: progressMap[day],
-              effectiveDateKey: getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null),
+              effectiveDateKey,
             });
           }}
           onSolveDoor={async (day, ravenHelped) => {
+            const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
+            if (isAdminUnlocked) {
+              setTestProgressMap((prev) => ({
+                ...prev,
+                [day]: {
+                  day,
+                  solved: true,
+                  ravenHelped: Boolean(prev[day]?.ravenHelped || ravenHelped),
+                  openedDateKey: effectiveDateKey,
+                  solvedByUid: user.uid,
+                  ownerUid: config.ownerUid,
+                  allowedEmails: config.allowedEmails,
+                },
+              }));
+              return;
+            }
             await markDoorSolved({
               day,
               user,
               config,
               existingProgress: progressMap[day],
-              effectiveDateKey: getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null),
+              effectiveDateKey,
               ravenHelped,
             });
           }}
@@ -884,6 +928,8 @@ export default function App() {
           onClose={() => setAdminCodeModalOpen(false)}
           onUnlock={() => {
             setIsAdminUnlocked(true);
+            setSimulatedDay(99);
+            setTestProgressMap({});
             setAdminCodeModalOpen(false);
             setAdminDrawerOpen(true);
           }}
@@ -901,6 +947,7 @@ export default function App() {
           initialDayToEdit={adminEditDay}
           initialTab={adminTab}
           onNavigateToPlan={() => navigateTo('plan')}
+          onResetTestSandbox={() => setTestProgressMap({})}
         />
       </div>
     </MotionConfig>
