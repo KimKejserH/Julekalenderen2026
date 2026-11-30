@@ -26,7 +26,7 @@ import {
 import { ImageFieldEditor } from './ImageFieldEditor';
 
 const DEFAULT_HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
-const DEFAULT_GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
+const DEFAULT_GIFT_IMG = '/assets/aistudio/rigtig_8cf60b45.jpg';
 const DEFAULT_RAVEN_IMG = '/src/assets/images/raven_helper_nisse_1795881069748.jpg';
 
 export type AdminTab = 'doors' | 'content' | 'settings';
@@ -347,12 +347,12 @@ export function AdminDrawer({
         {/* Top bar */}
         <div className="px-4 sm:px-5 py-3 border-b border-[#E4D9C8] flex items-center justify-between gap-3 bg-[#143326] text-[#FFFDF9] shrink-0">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] sm:text-xs text-[#F3E7CF] truncate">
+            <div className="text-xs sm:text-sm text-[#F3E7CF] truncate">
               Redigering & Test · Kode jul2026
             </div>
             <h2
               id="admin-drawer-title"
-              className="font-display text-lg sm:text-xl font-semibold truncate"
+              className="font-display text-xl sm:text-2xl font-semibold truncate"
             >
               Nisseværksted
             </h2>
@@ -362,7 +362,7 @@ export function AdminDrawer({
             <button
               type="button"
               onClick={onLogoutAdmin}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-[#A61C24] text-white text-xs font-semibold hover:bg-[#8C151C] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               <span>Log ud</span>
@@ -383,7 +383,7 @@ export function AdminDrawer({
           {/* Test Simulator Bar */}
           <div className="px-4 sm:px-5 py-3.5 bg-[#F8F4EC] border-b border-[#E4D9C8] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#143326]">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#143326]">
                 <Calendar className="w-4 h-4 text-[#A61C24] shrink-0" />
                 <span>Test-tilstand (Dato-simulator)</span>
               </div>
@@ -393,7 +393,7 @@ export function AdminDrawer({
                   onClose();
                   onNavigateToPlan();
                 }}
-                className="text-xs font-semibold text-[#A61C24] hover:underline min-h-[36px] cursor-pointer"
+                className="text-sm font-semibold text-[#A61C24] hover:underline min-h-[36px] cursor-pointer"
               >
                 Åbn samlet /plan-oversigt
               </button>
@@ -407,7 +407,7 @@ export function AdminDrawer({
                   const val = e.target.value;
                   onChangeSimulatedDay(val === 'real' ? null : Number(val));
                 }}
-                className="w-full sm:flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm text-[#221A17]"
+                className="w-full sm:flex-1 min-w-0 min-h-[46px] px-3 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base text-[#221A17]"
               >
                 <option value="99">Test alle 24 låger (lås alle op)</option>
                 <option value="real">Rigtig dansk tid (låst før 1. dec)</option>
@@ -421,13 +421,13 @@ export function AdminDrawer({
               <button
                 type="button"
                 onClick={handleResetProgress}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+                className={`min-h-[46px] px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
                   confirmReset
                     ? 'bg-[#A61C24] text-white border-[#A61C24]'
                     : 'bg-[#FFFDF9] text-[#A61C24] border-[#E4D9C8] hover:border-[#A61C24]'
                 }`}
               >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>
                   {confirmReset ? 'Tryk igen for at nulstille alle' : 'Nulstil test-fremskridt'}
                 </span>
@@ -440,7 +440,7 @@ export function AdminDrawer({
                 onChangeSimulatedDay(99);
                 onClose();
               }}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Test spillet som Mette (gå til kalender med alle 24 låger åbne)</span>
             </button>
@@ -454,7 +454,7 @@ export function AdminDrawer({
                 setActiveTab('doors');
                 setSaveNotice(null);
               }}
-              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+              className={`min-h-[46px] px-3.5 py-2 text-sm sm:text-base font-semibold border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'doors'
                   ? 'border-[#A61C24] text-[#A61C24]'
                   : 'border-transparent text-[#6B5A50] hover:text-[#221A17]'
@@ -468,7 +468,7 @@ export function AdminDrawer({
                 setActiveTab('content');
                 setSaveNotice(null);
               }}
-              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[46px] px-3.5 py-2 text-sm sm:text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'content'
                   ? 'border-[#A61C24] text-[#A61C24]'
                   : 'border-transparent text-[#6B5A50] hover:text-[#221A17]'
@@ -483,7 +483,7 @@ export function AdminDrawer({
                 setActiveTab('settings');
                 setSaveNotice(null);
               }}
-              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[46px] px-3.5 py-2 text-sm sm:text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'settings'
                   ? 'border-[#A61C24] text-[#A61C24]'
                   : 'border-transparent text-[#6B5A50] hover:text-[#221A17]'
@@ -518,11 +518,11 @@ export function AdminDrawer({
               {/* Day Selector Grid */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="text-xs font-semibold text-[#6B5A50]">
+                  <div className="text-sm font-semibold text-[#6B5A50]">
                     Vælg låge at redigere
                   </div>
                   {isDoorDirty && (
-                    <span className="text-[11px] font-semibold text-[#A61C24] bg-[#A61C24]/10 px-2 py-0.5 rounded-md">
+                    <span className="text-xs font-semibold text-[#A61C24] bg-[#A61C24]/10 px-2.5 py-0.5 rounded-md">
                       Ugemte ændringer i låge {selectedDay}
                     </span>
                   )}
@@ -535,7 +535,7 @@ export function AdminDrawer({
                         key={dayNum}
                         type="button"
                         onClick={() => setSelectedDay(dayNum)}
-                        className={`min-h-[44px] rounded-xl font-mono-tabular text-sm font-semibold border transition-colors cursor-pointer ${
+                        className={`min-h-[44px] rounded-xl font-mono-tabular text-base font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#A61C24] text-white border-[#A61C24]'
                             : 'bg-[#F8F4EC] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
@@ -550,7 +550,7 @@ export function AdminDrawer({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
+                  <label className="block text-sm font-medium text-[#574942] mb-1">
                     Titel på låge {selectedDay}
                   </label>
                   <input
@@ -564,11 +564,11 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
+                  <label className="block text-sm font-medium text-[#574942] mb-1">
                     Opgavetype
                   </label>
                   <select
@@ -579,7 +579,7 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   >
                     <option value="riddle">Gåde med svarfelt</option>
                     <option value="quiz">Flervalgs-quiz</option>
@@ -591,10 +591,10 @@ export function AdminDrawer({
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-medium text-[#574942]">
+                  <label className="block text-sm font-medium text-[#574942]">
                     Drillenissens hilsen
                   </label>
-                  <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                  <span className="text-xs font-mono-tabular text-[#6B5A50]">
                     {nisseMessage.length}/1200
                   </span>
                 </div>
@@ -609,16 +609,16 @@ export function AdminDrawer({
                     setSaveNotice(null);
                     setSaveError(null);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-medium text-[#574942]">
+                  <label className="block text-sm font-medium text-[#574942]">
                     Dagens opgave / spørgsmål
                   </label>
-                  <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                  <span className="text-xs font-mono-tabular text-[#6B5A50]">
                     {prompt.length}/1200
                   </span>
                 </div>
@@ -633,7 +633,7 @@ export function AdminDrawer({
                     setSaveNotice(null);
                     setSaveError(null);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                 />
               </div>
 
@@ -651,7 +651,7 @@ export function AdminDrawer({
 
               {taskType === 'riddle' && (
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
+                  <label className="block text-sm font-medium text-[#574942] mb-1">
                     Godkendte svar (adskil med komma, f.eks. "juletræ, et juletræ")
                   </label>
                   <input
@@ -663,7 +663,7 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   />
                 </div>
               )}
@@ -671,7 +671,7 @@ export function AdminDrawer({
               {taskType === 'quiz' && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Svarmuligheder (én pr. linje)
                     </label>
                     <textarea
@@ -683,11 +683,11 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Rigtigt valg (linje nr. fra 1)
                     </label>
                     <input
@@ -701,14 +701,14 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-[#574942] mb-1">
+                <label className="block text-sm font-medium text-[#574942] mb-1">
                   Hjælpe-hint til selve opgaven (vises hvis de trykker på hint)
                 </label>
                 <input
@@ -721,21 +721,21 @@ export function AdminDrawer({
                     setSaveNotice(null);
                     setSaveError(null);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                 />
               </div>
 
               {/* Hiding spot reveal */}
               <div className="bg-[#143326]/5 border border-[#143326]/20 rounded-2xl p-4 space-y-3">
-                <div className="text-xs font-semibold text-[#143326]">
+                <div className="text-sm font-semibold text-[#143326]">
                   Afsløring når opgaven er løst
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs font-medium text-[#574942]">
+                    <label className="block text-sm font-medium text-[#574942]">
                       Ledetråd & gemmested (brug evt. "Ledetråd: ..." og på næste linje "Gemmested: ...")
                     </label>
-                    <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                    <span className="text-xs font-mono-tabular text-[#6B5A50]">
                       {hidingSpot.length}/1000
                     </span>
                   </div>
@@ -750,11 +750,11 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
+                  <label className="block text-sm font-medium text-[#574942] mb-1">
                     Dagens gave / kærlig note (f.eks. "Dagens gave: Skrabejulekalender")
                   </label>
                   <input
@@ -767,7 +767,7 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
                   />
                 </div>
 
@@ -788,9 +788,9 @@ export function AdminDrawer({
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[52px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-base font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-5 h-5" />
                 <span>
                   {saving
                     ? 'Gemmer...'
@@ -806,7 +806,7 @@ export function AdminDrawer({
             <form onSubmit={handleSaveContentAndImages} className="space-y-5">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#574942] mb-1">
+                  <label className="block text-sm font-medium text-[#574942] mb-1">
                     Kalenderens hovedtitel
                   </label>
                   <input
@@ -820,16 +820,16 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs font-medium text-[#574942]">
+                    <label className="block text-sm font-medium text-[#574942]">
                       Undertitel / Nisse-historie på forsiden
                     </label>
-                    <span className="text-[11px] font-mono-tabular text-[#6B5A50]">
+                    <span className="text-xs font-mono-tabular text-[#6B5A50]">
                       {cfgSubtitle.length}/1200
                     </span>
                   </div>
@@ -844,13 +844,13 @@ export function AdminDrawer({
                       setSaveNotice(null);
                       setSaveError(null);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] leading-relaxed"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] leading-relaxed text-base"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Modtager (kone)
                     </label>
                     <input
@@ -864,11 +864,11 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Hjælper (søn)
                     </label>
                     <input
@@ -882,14 +882,14 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Overskrift over lågerne
                     </label>
                     <input
@@ -902,11 +902,11 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#574942] mb-1">
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
                       Hjælpetekst over lågerne
                     </label>
                     <input
@@ -919,14 +919,14 @@ export function AdminDrawer({
                         setSaveNotice(null);
                         setSaveError(null);
                       }}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="space-y-4 pt-2">
-                <div className="text-xs font-semibold text-[#143326]">
+                <div className="text-sm font-semibold text-[#143326]">
                   Kalenderens billeder (upload fra telefon eller indsæt link)
                 </div>
 
@@ -973,9 +973,9 @@ export function AdminDrawer({
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[52px] px-6 py-3 rounded-xl bg-[#A61C24] text-white text-base font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-5 h-5" />
                 <span>
                   {saving
                     ? 'Gemmer...'
@@ -990,7 +990,7 @@ export function AdminDrawer({
           {activeTab === 'settings' && (
             <form onSubmit={handleSaveSettings} className="space-y-5">
               <div>
-                <label className="block text-xs font-medium text-[#574942] mb-1">
+                <label className="block text-sm font-medium text-[#574942] mb-1">
                   Regel for daglige låger
                 </label>
                 <select
@@ -1001,7 +1001,7 @@ export function AdminDrawer({
                     setSaveNotice(null);
                     setSaveError(null);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8]"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                 >
                   <option value="strict_daily">
                     Streng: Maks. 1 ny låge løst pr. kalenderdag (anbefalet)
@@ -1015,10 +1015,10 @@ export function AdminDrawer({
               {/* Allowed Google Emails */}
               <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#143326]">
+                  <div className="text-sm font-semibold text-[#143326]">
                     Adgang til kalenderen (Google-konti)
                   </div>
-                  <p className="text-xs text-[#574942] leading-relaxed">
+                  <p className="text-sm text-[#574942] leading-relaxed">
                     Tilføj Mette Mis Google-email her, så hun kan logge ind fra Safari på sin iPhone og gemme hendes gaver i skyen.
                   </p>
                 </div>
@@ -1029,12 +1029,12 @@ export function AdminDrawer({
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
                     placeholder="mette.mi@gmail.com"
-                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8]"
+                    className="flex-1 min-h-[46px] px-3.5 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
                   />
                   <button
                     type="button"
                     onClick={handleAddEmail}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#143326] text-white text-xs font-semibold hover:bg-[#1E4635] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[46px] px-4 py-2 rounded-xl bg-[#143326] text-white text-sm font-semibold hover:bg-[#1E4635] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <UserPlus className="w-4 h-4" />
                     <span>Tilføj</span>
@@ -1045,7 +1045,7 @@ export function AdminDrawer({
                   {allowedEmails.map((em) => (
                     <li
                       key={em}
-                      className="py-2 flex items-center justify-between gap-2 text-sm"
+                      className="py-2.5 flex items-center justify-between gap-2 text-base"
                     >
                       <span className="truncate">{em}</span>
                       {em.toLowerCase() !== config.ownerEmail.toLowerCase() ? (
@@ -1053,12 +1053,12 @@ export function AdminDrawer({
                           type="button"
                           onClick={() => handleRemoveEmail(em)}
                           aria-label={`Fjern ${em}`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#A61C24] hover:bg-[#A61C24]/10 cursor-pointer"
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A61C24] hover:bg-[#A61C24]/10 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       ) : (
-                        <span className="text-xs text-[#6B5A50]">Ejer</span>
+                        <span className="text-sm text-[#6B5A50]">Ejer</span>
                       )}
                     </li>
                   ))}
@@ -1068,9 +1068,9 @@ export function AdminDrawer({
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[52px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-base font-semibold hover:bg-[#1E4635] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-5 h-5" />
                 <span>{saving ? 'Gemmer...' : 'Gem regler og adgang'}</span>
               </button>
             </form>

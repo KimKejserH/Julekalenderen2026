@@ -20,6 +20,13 @@ export interface CalendarConfig {
   updatedAt?: unknown;
 }
 
+export interface PublicFrontpage {
+  title: string;
+  subtitle: string;
+  heroImage: string;
+  updatedAt?: unknown;
+}
+
 export interface CalendarDoor {
   day: number;
   title: string;

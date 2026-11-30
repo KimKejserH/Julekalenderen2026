@@ -16,7 +16,12 @@ import {
 import { MotionConfig, motion } from 'motion/react';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
 import { DEFAULT_CONFIG_BASE, DEFAULT_DOOR_TEMPLATES } from './data/defaultDoors';
-import type { CalendarConfig, CalendarDoor, DoorProgress } from './types/calendar';
+import type {
+  CalendarConfig,
+  CalendarDoor,
+  DoorProgress,
+  PublicFrontpage,
+} from './types/calendar';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   CALENDAR_ID,
@@ -29,14 +34,50 @@ import {
   initializeDefaultCalendar,
   markDoorSolved,
   saveCalendarConfig,
+  syncPublicFrontpage,
 } from './services/calendarService';
 import { JulehjerteMark, SpruceDivider } from './components/DanishDecor';
 import { DoorSheet } from './components/DoorSheet';
 import { AdminCodeModal } from './components/AdminCodeModal';
 import { AdminDrawer, type AdminTab } from './components/AdminDrawer';
 import { PlanView } from './components/PlanView';
+import { Snowfall } from './components/Snowfall';
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
+const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
+
+function readFrontpageCache(): PublicFrontpage | null {
+  try {
+    const raw = window.localStorage.getItem(FRONTPAGE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PublicFrontpage>;
+    if (typeof parsed.title === 'string' && typeof parsed.subtitle === 'string') {
+      return {
+        title: parsed.title,
+        subtitle: parsed.subtitle,
+        heroImage: typeof parsed.heroImage === 'string' ? parsed.heroImage : '',
+      };
+    }
+  } catch {
+    // Ignore localStorage access errors
+  }
+  return null;
+}
+
+function writeFrontpageCache(frontpage: PublicFrontpage): void {
+  try {
+    window.localStorage.setItem(
+      FRONTPAGE_CACHE_KEY,
+      JSON.stringify({
+        title: frontpage.title,
+        subtitle: frontpage.subtitle,
+        heroImage: frontpage.heroImage,
+      })
+    );
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -70,10 +111,39 @@ export default function App() {
   const [heroImgError, setHeroImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [danishClockTick, setDanishClockTick] = useState(() => Date.now());
+  const [publicFrontpage, setPublicFrontpage] = useState<PublicFrontpage | null>(() =>
+    readFrontpageCache()
+  );
+  const [publicFrontpageLoaded, setPublicFrontpageLoaded] = useState(false);
+  const lastSyncedPublicSignatureRef = React.useRef<string>('');
 
   useEffect(() => {
     setHeroImgError(false);
-  }, [config?.heroImage]);
+  }, [config?.heroImage, publicFrontpage?.heroImage]);
+
+  // Live public frontpage listener so sign-in page always matches the calendar frontpage
+  useEffect(() => {
+    const unsubPublic = onSnapshot(
+      doc(db, 'publicFrontpages', CALENDAR_ID),
+      (snap) => {
+        setPublicFrontpageLoaded(true);
+        if (!snap.exists()) return;
+        const data = snap.data() as PublicFrontpage;
+        const nextFrontpage: PublicFrontpage = {
+          title: data.title || DEFAULT_CONFIG_BASE.title,
+          subtitle: data.subtitle || DEFAULT_CONFIG_BASE.subtitle,
+          heroImage: data.heroImage || '',
+        };
+        setPublicFrontpage(nextFrontpage);
+        writeFrontpageCache(nextFrontpage);
+      },
+      () => {
+        // Non-fatal fallback to cache/default if offline or rules pending
+        setPublicFrontpageLoaded(true);
+      }
+    );
+    return () => unsubPublic();
+  }, []);
 
   // Keep Danish time (Europe/Copenhagen) fresh across midnight / app resume on iPhone Safari
   useEffect(() => {
@@ -244,6 +314,45 @@ export default function App() {
     };
   }, [authReady, user, config]);
 
+  // Keep browser cache & publicFrontpages/jul2026 in sync with authenticated config
+  useEffect(() => {
+    if (!config) return;
+    const configHero = config.heroImage ?? '';
+    writeFrontpageCache({
+      title: config.title,
+      subtitle: config.subtitle,
+      heroImage: configHero,
+    });
+
+    if (!authReady || !user || !publicFrontpageLoaded) return;
+    const isOwnerOrAdmin =
+      user.uid === config.ownerUid ||
+      (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+    if (!isOwnerOrAdmin) return;
+
+    const currentPublicTitle = publicFrontpage?.title ?? '';
+    const currentPublicSubtitle = publicFrontpage?.subtitle ?? '';
+    const currentPublicHero = publicFrontpage?.heroImage ?? '';
+    const needsPublicSync =
+      currentPublicTitle !== config.title ||
+      currentPublicSubtitle !== config.subtitle ||
+      currentPublicHero !== configHero;
+
+    const signature = `${config.title}::${config.subtitle}::${configHero}`;
+    if (!needsPublicSync || lastSyncedPublicSignatureRef.current === signature) {
+      return;
+    }
+
+    lastSyncedPublicSignatureRef.current = signature;
+    void syncPublicFrontpage({
+      title: config.title,
+      subtitle: config.subtitle,
+      heroImage: configHero,
+    }).catch(() => {
+      // Ignore non-fatal background sync error
+    });
+  }, [authReady, user, config, publicFrontpageLoaded, publicFrontpage]);
+
   // One-time upgrade for untouched starter title & subtitle in Firestore (never overwrites any doors)
   useEffect(() => {
     if (!authReady || !user || !config || hasSyncedDec1Ref.current) {
@@ -378,53 +487,48 @@ export default function App() {
       <div className="min-h-dvh flex items-center justify-center px-safe py-6 overflow-x-clip">
         <div className="text-center space-y-3 bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl px-8 py-6 shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
-          <p className="text-sm text-[#574942]">Vækker Drillenissen...</p>
+          <p className="text-base text-[#574942]">Vækker Drillenissen...</p>
         </div>
       </div>
     );
   }
 
-  // Signed-out Storybook Welcome Gate
+  // Signed-out Storybook Welcome Gate (matches post-login frontpage hero image & text)
   if (!user) {
+    const preLoginTitle = publicFrontpage?.title || DEFAULT_CONFIG_BASE.title;
+    const preLoginSubtitle = publicFrontpage?.subtitle || DEFAULT_CONFIG_BASE.subtitle;
+    const preLoginHeroImg = publicFrontpage?.heroImage || HERO_IMG;
+
     return (
       <MotionConfig reducedMotion="user">
         <div className="min-h-dvh text-[#FFFDF9] flex flex-col justify-between overflow-x-clip">
-          <main className="max-w-5xl mx-auto w-full px-safe py-5 sm:py-12 flex-1 flex items-center">
-            <div className="w-full grid grid-cols-1 lg:grid-cols-12 landscape-hero-grid gap-5 lg:gap-10 items-stretch min-w-0">
-              <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border-2 border-[#F2C964]/80 bg-[#C41B22] min-h-[200px] sm:min-h-[260px] shadow-xl">
+          <Snowfall />
+          <main className="max-w-6xl mx-auto w-full px-safe py-5 sm:py-10 flex-1 flex items-center">
+            <div className="w-full grid grid-cols-1 lg:grid-cols-12 landscape-hero-grid gap-4 sm:gap-6 items-stretch min-w-0">
+              <div className="lg:col-span-7 landscape-hero-media overflow-hidden rounded-3xl border-2 border-[#F2C964]/80 bg-[#C41B22] h-48 sm:h-auto sm:min-h-[280px] shadow-xl">
                 {!heroImgError ? (
                   <img
-                    src={HERO_IMG}
-                    alt="Drillenissen mellem danske julehjerter, gran og stearinlys"
+                    src={preLoginHeroImg}
+                    alt="Drillenissen har gemt mors gaver"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgError(true)}
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center p-6 text-[#FFFDF9] gap-3">
+                  <div className="w-full h-full flex items-center justify-center p-6 text-[#FFFDF9]">
                     <JulehjerteMark className="w-12 h-12" />
-                    <span className="font-display text-2xl text-center">
-                      {DEFAULT_CONFIG_BASE.title}
-                    </span>
                   </div>
                 )}
               </div>
 
-              <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-9 flex flex-col justify-between gap-4 sm:gap-6 min-w-0 shadow-xl">
-                <div className="space-y-3 sm:space-y-4">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#C41B22]">
-                    <JulehjerteMark className="w-4 h-4 shrink-0" />
-                    <span>Julekalender 2026</span>
-                    <span aria-hidden="true">·</span>
-                    <span>1.–24. december</span>
-                  </div>
-
-                  <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
-                    {DEFAULT_CONFIG_BASE.title}
+              <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-5 min-w-0 shadow-xl">
+                <div className="space-y-2.5 sm:space-y-3">
+                  <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
+                    {preLoginTitle}
                   </h1>
 
-                  <p className="text-sm leading-relaxed text-[#574942] whitespace-pre-line">
-                    {DEFAULT_CONFIG_BASE.subtitle}
+                  <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
+                    {preLoginSubtitle}
                   </p>
                 </div>
 
@@ -432,7 +536,7 @@ export default function App() {
                   {authError && (
                     <div
                       role="alert"
-                      className="text-xs text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
+                      className="text-sm text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
                     >
                       {authError}
                     </div>
@@ -442,12 +546,12 @@ export default function App() {
                     type="button"
                     disabled={signingIn}
                     onClick={handleGoogleSignIn}
-                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-sm font-semibold hover:bg-[#B51A22] disabled:opacity-60 transition-colors cursor-pointer shadow-md"
+                    className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] disabled:opacity-60 transition-colors cursor-pointer shadow-md"
                   >
                     {signingIn ? 'Åbner...' : 'Åbn julekalenderen med Google'}
                   </button>
 
-                  <p className="text-xs text-[#6B5A50] leading-relaxed">
+                  <p className="text-sm text-[#6B5A50] leading-relaxed">
                     Safari husker dit login, så du nemt kan åbne én ny låge hver dag i december.
                   </p>
                 </div>
@@ -466,12 +570,12 @@ export default function App() {
       <div className="min-h-dvh text-[#221A17] flex items-center justify-center px-safe py-4 overflow-x-clip">
         <div className="max-w-md w-full bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-6 sm:p-8 text-center space-y-4 sm:space-y-5 max-h-[94dvh] overflow-y-auto shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
-          <h1 className="font-display text-2xl font-semibold text-[#B91C22]">
+          <h1 className="font-display text-3xl font-semibold text-[#B91C22]">
             {isBootstrapAdmin
               ? 'Gør Drillenissen klar'
               : 'Nissen venter på din invitation'}
           </h1>
-          <p className="text-sm leading-relaxed text-[#574942]">
+          <p className="text-base leading-relaxed text-[#574942]">
             {isBootstrapAdmin
               ? 'Tryk nedenfor for at oprette kalenderen med 24 danske nisse-låger til Mette Mi og Raven.'
               : `Du er logget ind som ${user.email}, men denne e-mail er endnu ikke tilføjet til kalenderen. Bed Kim om at tilføje din e-mail i Nisseværkstedet.`}
@@ -479,7 +583,7 @@ export default function App() {
           {initError && (
             <div
               role="alert"
-              className="text-xs text-left text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
+              className="text-sm text-left text-[#B91C22] bg-[#D6242C]/10 border border-[#D6242C]/30 rounded-xl px-4 py-3 break-words"
             >
               {initError}
             </div>
@@ -490,7 +594,7 @@ export default function App() {
                 type="button"
                 disabled={initializingCalendar}
                 onClick={() => void runInitializeCalendar(user)}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#D6242C] text-white text-sm font-semibold hover:bg-[#B51A22] disabled:opacity-60 cursor-pointer"
+                className="min-h-[50px] px-6 py-3 rounded-xl bg-[#D6242C] text-white text-base font-semibold hover:bg-[#B51A22] disabled:opacity-60 cursor-pointer"
               >
                 {initializingCalendar
                   ? 'Opretter 24 låger...'
@@ -500,7 +604,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleGoogleSignOut()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E4D9C8] text-sm font-medium text-[#221A17] hover:bg-[#F8F4EC] cursor-pointer"
+              className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[#E4D9C8] text-base font-medium text-[#221A17] hover:bg-[#F8F4EC] cursor-pointer"
             >
               Skift Google-konto
             </button>
@@ -516,7 +620,7 @@ export default function App() {
       <div className="min-h-dvh flex items-center justify-center px-safe py-6 overflow-x-clip">
         <div className="text-center space-y-3 bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl px-8 py-6 shadow-xl">
           <JulehjerteMark className="w-10 h-10 mx-auto" />
-          <p className="text-sm text-[#574942]">Henter Drillenissens låger...</p>
+          <p className="text-base text-[#574942]">Henter Drillenissens låger...</p>
         </div>
       </div>
     );
@@ -525,13 +629,14 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-dvh text-[#FFFDF9] flex flex-col overflow-x-clip">
+        <Snowfall />
         {/* Sticky Top Bar with Burger Menu */}
         <header className="sticky landscape-unstick top-0 z-30 h-14 w-full max-w-full overflow-hidden bg-[#C41B22]/95 backdrop-blur-md border-b-2 border-[#F2C964]/85 shadow-md">
           <div className="max-w-6xl mx-auto w-full h-full px-safe flex items-center justify-between gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigateTo('calendar')}
-              className="min-w-0 flex-1 overflow-hidden flex items-center gap-2 font-display text-base sm:text-lg font-semibold text-[#FFFDF9] text-left cursor-pointer"
+              className="min-w-0 flex-1 overflow-hidden flex items-center gap-2 font-display text-lg sm:text-xl font-semibold text-[#FFFDF9] text-left cursor-pointer"
             >
               <span className="w-7 h-7 rounded-full bg-[#FFFDF9] border border-[#F2C964] flex items-center justify-center shrink-0">
                 <JulehjerteMark className="w-4 h-4" />
@@ -544,14 +649,14 @@ export default function App() {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Luk menu' : 'Åbn menu'}
               aria-expanded={mobileMenuOpen}
-              className="shrink-0 min-h-[42px] px-3 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="shrink-0 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5 shrink-0" />
               ) : (
                 <Menu className="w-5 h-5 shrink-0" />
               )}
-              <span className="text-xs font-semibold">Menu</span>
+              <span className="text-sm font-semibold">Menu</span>
             </button>
           </div>
         </header>
@@ -575,7 +680,7 @@ export default function App() {
                   <span className="w-6 h-6 rounded-full bg-[#FFFDF9] flex items-center justify-center shrink-0">
                     <JulehjerteMark className="w-4 h-4" />
                   </span>
-                  <span className="font-display text-base font-semibold truncate">
+                  <span className="font-display text-lg font-semibold truncate">
                     Menu
                   </span>
                 </div>
@@ -589,30 +694,30 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="p-4 flex-1 flex flex-col gap-2">
+              <div className="p-4 flex-1 flex flex-col gap-2.5">
                 <button
                   type="button"
                   onClick={() => navigateTo('calendar')}
-                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                  className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
                     route === 'calendar'
                       ? 'bg-[#143326] text-[#FFFDF9]'
                       : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
                   }`}
                 >
-                  <Calendar className="w-4 h-4 shrink-0" />
+                  <Calendar className="w-5 h-5 shrink-0" />
                   <span>Kalender (24 låger)</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => navigateTo('plan')}
-                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                  className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
                     route === 'plan'
                       ? 'bg-[#143326] text-[#FFFDF9]'
                       : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
                   }`}
                 >
-                  <ClipboardList className="w-4 h-4 shrink-0" />
+                  <ClipboardList className="w-5 h-5 shrink-0" />
                   <span>Plan & Backup</span>
                 </button>
 
@@ -626,16 +731,16 @@ export default function App() {
                       setAdminCodeModalOpen(true);
                     }
                   }}
-                  className="w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-semibold bg-[#F3E7CF]/65 border border-[#C6923A]/60 text-[#143326] hover:bg-[#F3E7CF] flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  className="w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold bg-[#F3E7CF]/65 border border-[#C6923A]/60 text-[#143326] hover:bg-[#F3E7CF] flex items-center justify-between gap-3 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <KeyRound className="w-4 h-4 text-[#A61C24] shrink-0" />
+                    <KeyRound className="w-5 h-5 text-[#A61C24] shrink-0" />
                     <span className="truncate">
                       {isAdminUnlocked ? 'Nisseværksted' : 'Test / Nisseværksted'}
                     </span>
                   </span>
                   {isAdminUnlocked && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#143326] text-[#FFFDF9] shrink-0">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#143326] text-[#FFFDF9] shrink-0">
                       Åben
                     </span>
                   )}
@@ -650,18 +755,18 @@ export default function App() {
                         setAdminTab('content');
                         setAdminDrawerOpen(true);
                       }}
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-medium bg-[#F8F4EC] border border-[#E4D9C8] text-[#143326] hover:border-[#A61C24] flex items-center gap-3 cursor-pointer"
+                      className="w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-medium bg-[#F8F4EC] border border-[#E4D9C8] text-[#143326] hover:border-[#A61C24] flex items-center gap-3 cursor-pointer"
                     >
-                      <Edit3 className="w-4 h-4 shrink-0" />
+                      <Edit3 className="w-5 h-5 shrink-0" />
                       <span>Redigér forside & billeder</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handleAdminLogout}
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-semibold bg-[#A61C24] text-white hover:bg-[#8C151C] flex items-center gap-3 cursor-pointer"
+                      className="w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold bg-[#A61C24] text-white hover:bg-[#8C151C] flex items-center gap-3 cursor-pointer"
                     >
-                      <LogOut className="w-4 h-4 shrink-0" />
+                      <LogOut className="w-5 h-5 shrink-0" />
                       <span>Log ud af Nisseværksted</span>
                     </button>
                   </>
@@ -669,13 +774,13 @@ export default function App() {
               </div>
 
               <div className="p-4 border-t border-[#E4D9C8] space-y-2.5 bg-[#F8F4EC]/70">
-                <div className="text-xs text-[#6B5A50] break-all">
+                <div className="text-sm text-[#6B5A50] break-all">
                   Logget ind som {user.email}
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleGoogleSignOut()}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#FFFDF9] text-xs font-semibold text-[#A61C24] hover:border-[#A61C24] text-center cursor-pointer"
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#FFFDF9] text-sm font-semibold text-[#A61C24] hover:border-[#A61C24] text-center cursor-pointer"
                 >
                   Skift Google-konto
                 </button>
@@ -687,7 +792,7 @@ export default function App() {
         {/* Active Test Mode Banner (only visible when admin is unlocked) */}
         {isAdminUnlocked && (
           <div className="bg-[#143326] text-[#FFFDF9] border-b border-[#1E4635]">
-            <div className="max-w-6xl mx-auto px-safe py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs">
+            <div className="max-w-6xl mx-auto px-safe py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-sm">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <span className="font-semibold text-[#F3E7CF]">Test-tilstand aktiv</span>
                 <span aria-hidden="true">·</span>
@@ -703,7 +808,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAdminDrawerOpen(true)}
-                  className="underline hover:text-[#F3E7CF] min-h-[32px] px-1 cursor-pointer whitespace-nowrap"
+                  className="underline hover:text-[#F3E7CF] min-h-[36px] px-1 cursor-pointer whitespace-nowrap"
                 >
                   Åbn opsætning
                 </button>
@@ -712,7 +817,7 @@ export default function App() {
                   onClick={handleAdminLogout}
                   className="px-3 py-1.5 rounded-lg bg-[#A61C24] text-white font-semibold hover:bg-[#8C151C] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                   <span>Log ud</span>
                 </button>
               </div>
@@ -762,11 +867,11 @@ export default function App() {
 
                 <div className="lg:col-span-5 landscape-hero-copy bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-5 min-w-0 shadow-xl">
                   <div className="space-y-2.5 sm:space-y-3">
-                    <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
+                    <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">
                       {config.title}
                     </h1>
 
-                    <p className="text-sm leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
+                    <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
                       {config.subtitle}
                     </p>
                   </div>
@@ -776,13 +881,13 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveDoorDay(todayAvailableDay)}
-                        className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-sm font-semibold hover:bg-[#B51A22] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                        className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
                       >
-                        <Gift className="w-4 h-4 shrink-0" />
+                        <Gift className="w-5 h-5 shrink-0" />
                         <span>Åbn låge {todayAvailableDay} i dag</span>
                       </button>
                     ) : (
-                      <div className="bg-[#FDF4DC] border border-[#F2C964] rounded-xl px-4 py-3 text-xs font-medium leading-relaxed text-[#6E4912]">
+                      <div className="bg-[#FDF4DC] border border-[#F2C964] rounded-xl px-4 py-3 text-sm font-medium leading-relaxed text-[#6E4912]">
                         {solvedCount === 24
                           ? 'Alle 24 gaver er fundet! Glædelig jul, Mette Mi og Raven.'
                           : copenhagenToday.month === 11
@@ -798,9 +903,9 @@ export default function App() {
                           setAdminTab('content');
                           setAdminDrawerOpen(true);
                         }}
-                        className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E4D9C8] text-xs font-semibold text-[#143326] hover:border-[#D6242C] flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full min-h-[46px] px-4 py-2 rounded-xl border border-[#E4D9C8] text-sm font-semibold text-[#143326] hover:border-[#D6242C] flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                        <Edit3 className="w-4 h-4 shrink-0" />
                         <span className="truncate">Redigér forsidetekster og billeder</span>
                       </button>
                     )}
@@ -816,13 +921,13 @@ export default function App() {
                 className="space-y-4"
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-4">
-                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#FFFDF9] drop-shadow-xs break-words">
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#FFFDF9] drop-shadow-xs break-words">
                     {isAdminUnlocked
                       ? config.doorsHeading || 'December-lågerne'
                       : 'Dagens låge'}
                   </h2>
                   {isAdminUnlocked && (
-                    <span className="text-xs text-[#F3E7CF]">
+                    <span className="text-sm text-[#F3E7CF]">
                       {config.doorsSubheading || 'Tryk på en låge for at se dagens opgave'}
                     </span>
                   )}
@@ -841,7 +946,7 @@ export default function App() {
                           type="button"
                           onClick={() => setActiveDoorDay(door.day)}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
-                          className={`group relative w-full min-w-0 overflow-hidden min-h-[108px] sm:min-h-[126px] landscape-door-card rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-lg ${
+                          className={`group relative w-full min-w-0 overflow-hidden min-h-[112px] sm:min-h-[128px] landscape-door-card rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-lg ${
                             isSolved
                               ? 'bg-gradient-to-br from-[#174D35] to-[#0F3524] text-[#FFFDF9] border-2 border-[#F2C964]'
                               : isAvailable
@@ -851,11 +956,11 @@ export default function App() {
                         >
                           <div className="w-full flex items-center justify-end">
                             {isSolved ? (
-                              <Check className="w-3.5 h-3.5 text-[#F2C964] shrink-0" />
+                              <Check className="w-4 h-4 text-[#F2C964] shrink-0" />
                             ) : isAvailable ? (
                               <JulehjerteMark className="w-4 h-4 shrink-0" />
                             ) : (
-                              <Lock className="w-3.5 h-3.5 text-[#F2C964]/80 shrink-0" />
+                              <Lock className="w-4 h-4 text-[#F2C964]/80 shrink-0" />
                             )}
                           </div>
 
@@ -865,7 +970,7 @@ export default function App() {
                             </span>
                           </div>
 
-                          <div className="w-full text-center text-[11px] font-semibold truncate text-[#FFFDF9]">
+                          <div className="w-full text-center text-xs sm:text-sm font-semibold truncate text-[#FFFDF9]">
                             {isSolved
                               ? 'Fundet'
                               : isAvailable
@@ -903,7 +1008,7 @@ export default function App() {
 
                           {/* Top status icon */}
                           <div className="relative z-10 w-full self-start flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-[#FDE49B]">
+                            <span className="text-sm sm:text-base font-semibold uppercase tracking-wider text-[#FDE49B]">
                               {door.day}. december
                             </span>
                             {isSolved ? (
@@ -928,14 +1033,14 @@ export default function App() {
 
                           {/* Bottom label */}
                           <div className="relative z-10 self-end text-center space-y-1 max-w-full min-w-0">
-                            <div className="text-base sm:text-lg font-display font-semibold text-[#FFFDF9] truncate">
+                            <div className="text-lg sm:text-2xl font-display font-semibold text-[#FFFDF9] truncate">
                               {isSolved
                                 ? `${door.title} · Fundet`
                                 : isAvailable
                                   ? `${door.title} · Klar nu`
                                   : `Åbner ${door.day}. december`}
                             </div>
-                            <div className="text-xs text-[#FDE49B]/95">
+                            <div className="text-sm sm:text-base text-[#FDE49B]/95">
                               {isSolved
                                 ? 'Tryk for at se dagens ledetråd igen'
                                 : isAvailable
@@ -955,7 +1060,7 @@ export default function App() {
 
         {/* Quiet Footer */}
         <footer className="border-t border-[#F2C964]/35 bg-[#091A30]/85 py-5 sm:py-6 mt-8">
-          <div className="max-w-6xl mx-auto px-safe flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 text-xs text-[#F3E7CF]">
+          <div className="max-w-6xl mx-auto px-safe flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 text-sm text-[#F3E7CF]">
             <span className="break-words">
               {config.title} · {config.recipientName} & {config.helperName} · 2026
             </span>
@@ -969,14 +1074,14 @@ export default function App() {
                     setAdminCodeModalOpen(true);
                   }
                 }}
-                className="hover:text-[#F2C964] min-h-[40px] cursor-pointer whitespace-nowrap"
+                className="hover:text-[#F2C964] min-h-[42px] cursor-pointer whitespace-nowrap"
               >
                 {isAdminUnlocked ? 'Nisseværksted' : 'Test / Nisseværksted'}
               </button>
               <button
                 type="button"
                 onClick={() => void handleGoogleSignOut()}
-                className="hover:text-[#F2C964] min-h-[40px] cursor-pointer text-left max-w-full truncate"
+                className="hover:text-[#F2C964] min-h-[42px] cursor-pointer text-left max-w-full truncate"
               >
                 Skift konto ({user.email})
               </button>

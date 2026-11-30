@@ -116,3 +116,91 @@
     max-height: 140px !important;
   }
 }
+
+/* Safari-safe GPU snowfall animation */
+@-webkit-keyframes snow-fall {
+  0% {
+    -webkit-transform: translate3d(0, -24px, 0);
+    transform: translate3d(0, -24px, 0);
+  }
+  100% {
+    -webkit-transform: translate3d(0, 112vh, 0);
+    transform: translate3d(0, 112vh, 0);
+  }
+}
+
+@keyframes snow-fall {
+  0% {
+    -webkit-transform: translate3d(0, -24px, 0);
+    transform: translate3d(0, -24px, 0);
+  }
+  100% {
+    -webkit-transform: translate3d(0, 112vh, 0);
+    transform: translate3d(0, 112vh, 0);
+  }
+}
+
+@-webkit-keyframes snow-sway {
+  0% {
+    -webkit-transform: translate3d(-10px, 0, 0);
+    transform: translate3d(-10px, 0, 0);
+  }
+  100% {
+    -webkit-transform: translate3d(10px, 0, 0);
+    transform: translate3d(10px, 0, 0);
+  }
+}
+
+@keyframes snow-sway {
+  0% {
+    -webkit-transform: translate3d(-10px, 0, 0);
+    transform: translate3d(-10px, 0, 0);
+  }
+  100% {
+    -webkit-transform: translate3d(10px, 0, 0);
+    transform: translate3d(10px, 0, 0);
+  }
+}
+
+.snowflake-fall {
+  position: absolute;
+  top: -12px;
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-animation-name: snow-fall;
+  animation-name: snow-fall;
+  -webkit-animation-timing-function: linear;
+  animation-timing-function: linear;
+  -webkit-animation-iteration-count: infinite;
+  animation-iteration-count: infinite;
+}
+
+.snowflake-sway {
+  display: block;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.65) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-animation-name: snow-sway;
+  animation-name: snow-sway;
+  -webkit-animation-timing-function: ease-in-out;
+  animation-timing-function: ease-in-out;
+  -webkit-animation-direction: alternate;
+  animation-direction: alternate;
+  -webkit-animation-iteration-count: infinite;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-layer {
+    display: none;
+  }
+}
+

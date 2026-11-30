@@ -162,10 +162,40 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPublicFrontpage(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.subtitle, 1, 1200)
+        && isValidString(data.heroImage, 0, 200000)
+        && data.updatedAt is timestamp;
+    }
+
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
       allow list: if false;
       allow create, update, delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /publicFrontpages/{calendarId} {
+      allow get: if isValidId(calendarId);
+      allow list: if false;
+      allow create: if isValidId(calendarId)
+        && isValidPublicFrontpage(incoming())
+        && incoming().updatedAt == request.time
+        && isCalendarOwner(calendarId);
+      allow update: if isValidId(calendarId)
+        && isValidPublicFrontpage(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && isCalendarOwner(calendarId);
+      allow delete: if isValidId(calendarId) && isAdmin();
     }
 
     match /calendars/{calendarId} {

@@ -309,6 +309,37 @@
         }
       },
       "required": ["email", "createdAt"]
+    },
+    "PublicFrontpage": {
+      "title": "PublicFrontpage",
+      "description": "Public non-PII frontpage title, welcome text, and hero image shown identically before and after Google sign-in.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Main title of the advent calendar."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "Frontpage welcome story shown before and after sign-in."
+        },
+        "heroImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Custom hero image URL or compressed JPEG data URL."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["title", "subtitle", "heroImage", "updatedAt"]
     }
   },
   "firestore": {
@@ -327,6 +358,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Admin registry documents."
+    },
+    "/publicFrontpages/{calendarId}": {
+      "schema": { "$ref": "#/entities/PublicFrontpage" },
+      "description": "Public non-PII frontpage title, welcome story, and hero image for the sign-in screen."
     }
   }
 }

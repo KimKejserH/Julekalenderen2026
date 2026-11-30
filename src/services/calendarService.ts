@@ -55,6 +55,14 @@ export async function initializeDefaultCalendar(user: User): Promise<void> {
       });
     }
 
+    const publicRef = doc(db, 'publicFrontpages', CALENDAR_ID);
+    batch.set(publicRef, {
+      title: DEFAULT_CONFIG_BASE.title,
+      subtitle: DEFAULT_CONFIG_BASE.subtitle,
+      heroImage: sanitizeImageValue(DEFAULT_CONFIG_BASE.heroImage),
+      updatedAt: serverTimestamp(),
+    });
+
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `calendars/${CALENDAR_ID}`);
@@ -111,12 +119,17 @@ export async function saveCalendarConfig(
   const allowedEmailsChanged =
     updates.allowedEmails !== undefined && prevAllowedSorted !== nextAllowedSorted;
 
+  const nextTitle =
+    (updates.title ?? config.title).trim().slice(0, 100) || 'Drillenissen på Dyrlægerækken';
+  const nextSubtitle =
+    (updates.subtitle ?? config.subtitle).trim().slice(0, 1200) || config.subtitle;
+  const nextHeroImage = sanitizeImg(updates.heroImage ?? config.heroImage);
+
   try {
     const batch = writeBatch(db);
     batch.update(calendarRef, {
-      title: (updates.title ?? config.title).trim().slice(0, 100) || 'Drillenissen på Dyrlægerækken',
-      subtitle:
-        (updates.subtitle ?? config.subtitle).trim().slice(0, 1200) || config.subtitle,
+      title: nextTitle,
+      subtitle: nextSubtitle,
       recipientName:
         (updates.recipientName ?? config.recipientName).trim().slice(0, 60) || 'Mette Mi',
       helperName: (updates.helperName ?? config.helperName).trim().slice(0, 60) || 'Raven',
@@ -124,11 +137,19 @@ export async function saveCalendarConfig(
       doorsSubheading: (updates.doorsSubheading ?? config.doorsSubheading ?? '')
         .trim()
         .slice(0, 160),
-      heroImage: sanitizeImg(updates.heroImage ?? config.heroImage),
+      heroImage: nextHeroImage,
       defaultGiftImage: sanitizeImg(updates.defaultGiftImage ?? config.defaultGiftImage),
       defaultRavenImage: sanitizeImg(updates.defaultRavenImage ?? config.defaultRavenImage),
       dailyLockMode: updates.dailyLockMode ?? config.dailyLockMode,
       allowedEmails: nextAllowed,
+      updatedAt: serverTimestamp(),
+    });
+
+    const publicRef = doc(db, 'publicFrontpages', CALENDAR_ID);
+    batch.set(publicRef, {
+      title: nextTitle,
+      subtitle: nextSubtitle,
+      heroImage: nextHeroImage,
       updatedAt: serverTimestamp(),
     });
 
@@ -153,6 +174,24 @@ export async function saveCalendarConfig(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `calendars/${CALENDAR_ID}`);
+  }
+}
+
+export async function syncPublicFrontpage(frontpage: {
+  title: string;
+  subtitle: string;
+  heroImage?: string;
+}): Promise<void> {
+  const publicRef = doc(db, 'publicFrontpages', CALENDAR_ID);
+  try {
+    await setDoc(publicRef, {
+      title: frontpage.title.trim().slice(0, 100) || 'Drillenissen på Dyrlægerækken',
+      subtitle: frontpage.subtitle.trim().slice(0, 1200) || 'Drillenissens julekalender',
+      heroImage: sanitizeImageValue(frontpage.heroImage),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `publicFrontpages/${CALENDAR_ID}`);
   }
 }
 
@@ -327,6 +366,12 @@ export async function importBackupPlan(
     }
 
     const batch = writeBatch(db);
+    batch.set(doc(db, 'publicFrontpages', CALENDAR_ID), {
+      title: (plan.config.title || 'Drillenissen på Dyrlægerækken').slice(0, 100),
+      subtitle: (plan.config.subtitle || 'Drillenissens julekalender').slice(0, 1200),
+      heroImage: sanitizeImageValue(plan.config.heroImage),
+      updatedAt: serverTimestamp(),
+    });
     for (const doorItem of plan.doors.slice(0, 24)) {
       const cleanDoor = sanitizeDoorPayload({
         ...doorItem,

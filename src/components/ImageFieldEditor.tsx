@@ -43,9 +43,9 @@ export function ImageFieldEditor({
     <div className="bg-[#FFFDF9] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold text-[#143326]">{label}</div>
+          <div className="text-sm font-semibold text-[#143326]">{label}</div>
           {helperText && (
-            <p className="text-xs text-[#6B5A50] mt-0.5 leading-relaxed">{helperText}</p>
+            <p className="text-sm text-[#6B5A50] mt-0.5 leading-relaxed">{helperText}</p>
           )}
         </div>
         {value && (
@@ -55,7 +55,7 @@ export function ImageFieldEditor({
               onChange('');
               setError(null);
             }}
-            className="min-h-[36px] px-2.5 py-1 rounded-lg border border-[#E4D9C8] text-xs font-medium text-[#574942] hover:text-[#A61C24] hover:border-[#A61C24] flex items-center gap-1 shrink-0 cursor-pointer"
+            className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#E4D9C8] text-sm font-medium text-[#574942] hover:text-[#A61C24] hover:border-[#A61C24] flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Nulstil</span>
@@ -83,7 +83,7 @@ export function ImageFieldEditor({
               type="button"
               disabled={processing}
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] max-w-full px-3.5 py-2 rounded-xl bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] max-w-full px-4 py-2 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
             >
               <ImagePlus className="w-4 h-4 shrink-0" />
               <span className="truncate">
@@ -111,14 +111,14 @@ export function ImageFieldEditor({
                 ? 'Eget billede uploadet (klar til at gemme)'
                 : 'Eller indsæt billed-URL (https://...)'
             }
-            className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-xs text-[#221A17] placeholder:text-[#8E7D72]"
+            className="w-full min-w-0 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-sm text-[#221A17] placeholder:text-[#8E7D72]"
           />
           {value.trim() &&
             !value.trim().startsWith('data:image/') &&
             !value.trim().startsWith('https://') &&
             !value.trim().startsWith('http://') &&
             !value.trim().startsWith('/') && (
-              <p className="text-[11px] text-[#A61C24]">
+              <p className="text-xs text-[#A61C24]">
                 Billed-linket skal starte med https:// eller http:// for at blive gemt.
               </p>
             )}
@@ -126,7 +126,7 @@ export function ImageFieldEditor({
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-[#A61C24]">
+        <p role="alert" className="text-sm text-[#A61C24]">
           {error}
         </p>
       )}

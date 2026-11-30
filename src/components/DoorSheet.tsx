@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   AlertTriangle,
@@ -29,7 +29,8 @@ interface DoorSheetProps {
   onSolveDoor: (day: number, ravenHelped: boolean) => Promise<void>;
 }
 
-const GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
+const RIGTIG_IMG = '/assets/aistudio/rigtig_8cf60b45.jpg';
+const FORKERT_IMG = '/assets/aistudio/forkert_49f6b076.jpg';
 
 const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   riddle: 'Nisse-gåde',
@@ -44,7 +45,6 @@ export function DoorSheet({
   progress,
   recipientName,
   helperName,
-  defaultGiftImage,
   isAdminUnlocked = false,
   onEditDoor,
   onResetTestDoor,
@@ -54,20 +54,25 @@ export function DoorSheet({
   const [riddleInput, setRiddleInput] = useState('');
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [hasWrongGuess, setHasWrongGuess] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [showExactSpot, setShowExactSpot] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [giftImgError, setGiftImgError] = useState(false);
+  const [wrongImgError, setWrongImgError] = useState(false);
   const [taskImgError, setTaskImgError] = useState(false);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setRiddleInput('');
     setSelectedQuizIdx(null);
     setFeedback(null);
+    setHasWrongGuess(false);
     setShowHint(false);
     setShowExactSpot(false);
     setSubmitting(false);
     setGiftImgError(false);
+    setWrongImgError(false);
     setTaskImgError(false);
   }, [door?.day, door?.revealImage, door?.taskImage]);
 
@@ -83,7 +88,15 @@ export function DoorSheet({
   if (!door || !availability) return null;
 
   const isSolved = Boolean(progress?.solved);
-  const effectiveGiftImg = door.revealImage || defaultGiftImage || GIFT_IMG;
+  const effectiveRightImg = door.revealImage || RIGTIG_IMG;
+
+  const scrollSheetToTop = () => {
+    try {
+      sheetScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Ignore smooth scroll errors
+    }
+  };
 
   const fireChristmasConfetti = () => {
     try {
@@ -112,9 +125,10 @@ export function DoorSheet({
         (ans) => normalizeAnswer(ans) === cleanGuess
       );
       if (!valid) {
-        setFeedback(
-          `Ikke helt rigtigt endnu — spørg ${helperName} om hjælp eller brug ledetråden!`
-        );
+        setHasWrongGuess(true);
+        setWrongImgError(false);
+        setFeedback('Nej nej nej, det er ikke rigtigt gættet! Prøv igen eller brug et hint.');
+        scrollSheetToTop();
         return;
       }
     }
@@ -125,9 +139,10 @@ export function DoorSheet({
         return;
       }
       if (selectedQuizIdx !== door.correctOptionIndex) {
-        setFeedback(
-          'Nissen fniser! Det var ikke det rigtige svar — prøv et andet valg.'
-        );
+        setHasWrongGuess(true);
+        setWrongImgError(false);
+        setFeedback('Nej nej nej, det er ikke rigtigt gættet! Prøv et andet svar eller brug et hint.');
+        scrollSheetToTop();
         return;
       }
     }
@@ -136,6 +151,8 @@ export function DoorSheet({
     setFeedback(null);
     try {
       await onSolveDoor(door.day, Boolean(progress?.ravenHelped));
+      setHasWrongGuess(false);
+      scrollSheetToTop();
       fireChristmasConfetti();
     } finally {
       setSubmitting(false);
@@ -151,6 +168,7 @@ export function DoorSheet({
       onClick={onClose}
     >
       <div
+        ref={sheetScrollRef}
         className="w-full sm:max-w-xl md:max-w-2xl max-h-[94dvh] overflow-y-auto overflow-x-hidden bg-[#FFFDF9] text-[#221A17] rounded-t-3xl sm:rounded-3xl border border-[#E4D9C8] shadow-2xl pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
@@ -162,7 +180,7 @@ export function DoorSheet({
         {/* Sticky top header inside sheet */}
         <div className="sticky top-0 z-10 bg-[#FFFDF9]/95 backdrop-blur-sm px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E4D9C8] flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6B5A50]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-[#6B5A50]">
               <span className="font-mono-tabular font-semibold text-[#A61C24]">
                 Låge {door.day}
               </span>
@@ -173,7 +191,7 @@ export function DoorSheet({
             </div>
             <h2
               id="door-sheet-title"
-              className="font-display text-lg sm:text-2xl font-semibold text-[#143326] truncate mt-0.5"
+              className="font-display text-xl sm:text-2xl font-semibold text-[#143326] truncate mt-0.5"
             >
               {door.title}
             </h2>
@@ -187,9 +205,9 @@ export function DoorSheet({
                   onClose();
                   onEditDoor(door.day);
                 }}
-                className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E4D9C8] text-xs font-semibold text-[#143326] hover:border-[#A61C24] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E4D9C8] text-sm font-semibold text-[#143326] hover:border-[#A61C24] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <Edit3 className="w-3.5 h-3.5" />
+                <Edit3 className="w-4 h-4" />
                 <span>Redigér</span>
               </button>
             )}
@@ -213,35 +231,68 @@ export function DoorSheet({
                 <Lock className="w-5 h-5" />
               </div>
               <div className="space-y-2">
-                <h3 className="font-display text-xl font-semibold text-[#143326]">
+                <h3 className="font-display text-2xl font-semibold text-[#143326]">
                   {availability.status === 'locked_daily_limit'
                     ? 'Én låge ad gangen!'
                     : 'Drillenissen holder vagt'}
                 </h3>
-                <p className="text-sm leading-relaxed text-[#574942] max-w-sm mx-auto">
+                <p className="text-base leading-relaxed text-[#574942] max-w-sm mx-auto">
                   {availability.reason}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-medium hover:bg-[#1E4635] transition-colors cursor-pointer"
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-base font-medium hover:bg-[#1E4635] transition-colors cursor-pointer"
               >
                 Tilbage til kalenderen
               </button>
             </div>
           ) : (
             <>
-              {/* Drillenissen greeting */}
-              <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#A61C24]">
-                  <JulehjerteMark className="w-4 h-4 shrink-0" />
-                  <span>Besked fra Drillenissen til {recipientName}</span>
+              {/* Top contextual nisse response: Celebratory on solved, playful wrong-guess card on error, or initial greeting */}
+              {isSolved ? (
+                <div className="bg-[#143326]/8 border border-[#143326]/25 rounded-2xl p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#143326]">
+                    <Check className="w-4 h-4 shrink-0 text-[#143326]" />
+                    <span>Rigtigt gættet!</span>
+                  </div>
+                  <p className="text-[17px] sm:text-lg font-medium leading-relaxed text-[#143326]">
+                    “Jaa! I gættede det! Hvor er I gode. Her er ledetråden.”
+                  </p>
                 </div>
-                <p className="text-base leading-relaxed text-[#221A17]">
-                  “{door.nisseMessage}”
-                </p>
-              </div>
+              ) : hasWrongGuess ? (
+                <div className="overflow-hidden rounded-2xl border border-[#A61C24]/35 bg-[#A61C24]/5">
+                  {!wrongImgError && (
+                    <img
+                      src={FORKERT_IMG}
+                      alt="Drillenissen ryster på hovedet med tommelfingeren nedad"
+                      referrerPolicy="no-referrer"
+                      onError={() => setWrongImgError(true)}
+                      className="w-full aspect-[4/3] max-h-[280px] object-cover"
+                    />
+                  )}
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
+                      <JulehjerteMark className="w-4 h-4 shrink-0" />
+                      <span>Nissen driller lidt</span>
+                    </div>
+                    <p className="text-[17px] sm:text-lg font-medium leading-relaxed text-[#7F131A]">
+                      “Nej nej nej, det er ikke rigtigt gættet! Skal I bruge et hint?”
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
+                    <JulehjerteMark className="w-4 h-4 shrink-0" />
+                    <span>Besked fra Drillenissen til {recipientName}</span>
+                  </div>
+                  <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17]">
+                    “{door.nisseMessage}”
+                  </p>
+                </div>
+              )}
 
               {/* Solved state: Reveal Hiding Spot */}
               {isSolved ? (
@@ -249,11 +300,11 @@ export function DoorSheet({
                   <div className="overflow-hidden rounded-2xl border border-[#C6923A] bg-[#FFFDF9]">
                     {!giftImgError ? (
                       <img
-                        src={effectiveGiftImg}
-                        alt="Dagens kalendergave fra Drillenissen"
+                        src={effectiveRightImg}
+                        alt="Drillenissen giver tommelfinger op — rigtigt gættet!"
                         referrerPolicy="no-referrer"
                         onError={() => setGiftImgError(true)}
-                        className="w-full h-44 sm:h-52 landscape-sheet-media object-cover"
+                        className="w-full aspect-[4/3] max-h-[300px] landscape-sheet-media object-cover"
                       />
                     ) : (
                       <div className="w-full h-36 bg-[#143326] flex items-center justify-center text-[#FFFDF9] gap-3">
@@ -263,10 +314,6 @@ export function DoorSheet({
                     )}
 
                     <div className="p-5 sm:p-6 space-y-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#143326]">
-                        <Check className="w-4 h-4 text-[#143326]" />
-                        <span>Rigtigt gættet — her er nissens ledetråd</span>
-                      </div>
 
                       {(() => {
                         const rawSpot = door.hidingSpot.trim();
@@ -279,17 +326,17 @@ export function DoorSheet({
                           return (
                             <>
                               <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
-                                <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
+                                <div className="flex items-center gap-2 text-sm font-semibold text-[#7A5416]">
                                   <MapPin className="w-4 h-4 shrink-0" />
                                   <span>Ledetråd</span>
                                 </div>
-                                <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                                <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
                                   {clueText}
                                 </p>
                               </div>
 
                               {door.giftNote ? (
-                                <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                                <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
                                   {door.giftNote}
                                 </p>
                               ) : null}
@@ -297,25 +344,25 @@ export function DoorSheet({
                               <div className="rounded-xl border border-dashed border-[#A61C24]/45 bg-[#A61C24]/5 px-4 py-3 space-y-2">
                                 {!showExactSpot ? (
                                   <div className="space-y-1">
-                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#A61C24]">
-                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#A61C24]">
+                                      <AlertTriangle className="w-4 h-4 shrink-0" />
                                       <span>Advarsel: Det er snyd at trykke på linket nedenfor!</span>
                                     </div>
                                     <button
                                       type="button"
                                       onClick={() => setShowExactSpot(true)}
-                                      className="text-sm font-semibold text-[#A61C24] underline underline-offset-4 hover:text-[#8C151C] py-1 cursor-pointer"
+                                      className="text-base font-semibold text-[#A61C24] underline underline-offset-4 hover:text-[#8C151C] py-1 cursor-pointer"
                                     >
                                       Gemmestedet
                                     </button>
                                   </div>
                                 ) : (
                                   <div className="space-y-1">
-                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#A61C24]">
-                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#A61C24]">
+                                      <AlertTriangle className="w-4 h-4 shrink-0" />
                                       <span>Snyde-afsløring! Gaven er gemt her:</span>
                                     </div>
-                                    <p className="font-display text-base sm:text-lg font-semibold text-[#143326]">
+                                    <p className="font-display text-lg sm:text-xl font-semibold text-[#143326]">
                                       {exactSpot}
                                     </p>
                                   </div>
@@ -327,17 +374,17 @@ export function DoorSheet({
                         return (
                           <>
                             <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
-                              <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
+                              <div className="flex items-center gap-2 text-sm font-semibold text-[#7A5416]">
                                 <MapPin className="w-4 h-4 shrink-0" />
                                 <span>Ledetråd</span>
                               </div>
-                              <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                              <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
                                 {door.hidingSpot}
                               </p>
                             </div>
 
                             {door.giftNote ? (
-                              <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                              <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
                                 {door.giftNote}
                               </p>
                             ) : null}
@@ -351,7 +398,7 @@ export function DoorSheet({
                     <button
                       type="button"
                       onClick={onClose}
-                      className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] transition-colors cursor-pointer"
+                      className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-base font-semibold hover:bg-[#1E4635] transition-colors cursor-pointer"
                     >
                       Luk og find gaven
                     </button>
@@ -363,11 +410,13 @@ export function DoorSheet({
                           setRiddleInput('');
                           setSelectedQuizIdx(null);
                           setFeedback(null);
+                          setHasWrongGuess(false);
+                          setWrongImgError(false);
                           setShowHint(false);
                           setShowExactSpot(false);
                           onResetTestDoor(door.day);
                         }}
-                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#F8F4EC] text-xs font-semibold text-[#143326] hover:border-[#A61C24] transition-colors cursor-pointer"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#F8F4EC] text-sm font-semibold text-[#143326] hover:border-[#A61C24] transition-colors cursor-pointer"
                       >
                         Prøv låge {door.day} forfra (nulstil test)
                       </button>
@@ -393,10 +442,10 @@ export function DoorSheet({
                   {/* Main Task Area */}
                   <form onSubmit={handleAttemptSolve} className="space-y-4">
                     <div className="space-y-2">
-                      <div className="text-xs font-semibold text-[#6B5A50]">
+                      <div className="text-sm font-semibold text-[#6B5A50]">
                         Dagens opgave ({helperName} hjælper mor)
                       </div>
-                      <p className="font-display text-lg sm:text-xl font-medium text-[#143326] leading-snug whitespace-pre-line">
+                      <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-snug whitespace-pre-line">
                         {door.prompt}
                       </p>
                     </div>
@@ -405,7 +454,7 @@ export function DoorSheet({
                       <div className="space-y-2">
                         <label
                           htmlFor="riddle-answer"
-                          className="block text-xs font-medium text-[#574942]"
+                          className="block text-sm font-medium text-[#574942]"
                         >
                           Skriv jeres svar her
                         </label>
@@ -419,7 +468,7 @@ export function DoorSheet({
                           }}
                           placeholder="Skriv svaret..."
                           autoComplete="off"
-                          className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-[#221A17] placeholder:text-[#8E7D72] focus:outline-none focus:border-[#A61C24]"
+                          className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base text-[#221A17] placeholder:text-[#8E7D72] focus:outline-none focus:border-[#A61C24]"
                         />
                       </div>
                     )}
@@ -436,14 +485,14 @@ export function DoorSheet({
                                 setSelectedQuizIdx(idx);
                                 if (feedback) setFeedback(null);
                               }}
-                              className={`w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm font-medium border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                              className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-medium border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                                 selected
                                   ? 'bg-[#143326] text-[#FFFDF9] border-[#143326]'
                                   : 'bg-[#F8F4EC] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
                               }`}
                             >
                               <span>{option}</span>
-                              {selected && <Check className="w-4 h-4 shrink-0" />}
+                              {selected && <Check className="w-5 h-5 shrink-0" />}
                             </button>
                           );
                         })}
@@ -456,13 +505,13 @@ export function DoorSheet({
                           <button
                             type="button"
                             onClick={() => setShowHint(true)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7A5416] hover:underline min-h-[44px] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#7A5416] hover:underline min-h-[44px] cursor-pointer"
                           >
                             <HelpCircle className="w-4 h-4" />
                             <span>Brug for et lille nisse-hint?</span>
                           </button>
                         ) : door.hint ? (
-                          <div className="text-xs leading-relaxed text-[#7A5416] bg-[#F3E7CF]/40 border border-[#E4D9C8] rounded-xl px-4 py-3">
+                          <div className="text-sm leading-relaxed text-[#7A5416] bg-[#F3E7CF]/40 border border-[#E4D9C8] rounded-xl px-4 py-3">
                             <span className="font-semibold">Hint fra Nissen: </span>
                             {door.hint}
                           </div>
@@ -473,7 +522,7 @@ export function DoorSheet({
                     {feedback && (
                       <div
                         role="alert"
-                        className="text-sm text-[#A61C24] bg-[#A61C24]/8 border border-[#A61C24]/25 rounded-xl px-4 py-3"
+                        className="text-base text-[#A61C24] bg-[#A61C24]/8 border border-[#A61C24]/25 rounded-xl px-4 py-3"
                       >
                         {feedback}
                       </div>
@@ -482,9 +531,9 @@ export function DoorSheet({
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full min-h-[50px] px-6 py-3.5 rounded-xl bg-[#A61C24] text-[#FFFDF9] text-sm font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[52px] px-6 py-3.5 rounded-xl bg-[#A61C24] text-[#FFFDF9] text-base font-semibold hover:bg-[#8C151C] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <Gift className="w-4 h-4 shrink-0" />
+                      <Gift className="w-5 h-5 shrink-0" />
                       <span>
                         {submitting
                           ? 'Drillenissen tjekker...'

@@ -115,15 +115,15 @@ export function PlanView({
           <button
             type="button"
             onClick={onBackToCalendar}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#C91D24] hover:underline min-h-[44px] cursor-pointer"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#C91D24] hover:underline min-h-[44px] cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Tilbage til julekalenderen</span>
           </button>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#B91C22] text-balance break-words">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] text-balance break-words">
             December-plan & Backup
           </h1>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B5A50]">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-[#6B5A50]">
             <span className="font-mono-tabular font-semibold text-[#143326]">
               {doors.length}/24 låger klar
             </span>
@@ -139,7 +139,7 @@ export function PlanView({
             <button
               type="button"
               onClick={onRequestAdminUnlock}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-xs font-semibold hover:bg-[#B51A22] flex items-center gap-2 cursor-pointer"
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-sm font-semibold hover:bg-[#B51A22] flex items-center gap-2 cursor-pointer"
             >
               <KeyRound className="w-4 h-4 shrink-0" />
               <span>Lås gemmesteder op (jul2026)</span>
@@ -149,7 +149,7 @@ export function PlanView({
               <button
                 type="button"
                 onClick={handleExportPlan}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-[#221A17] text-xs font-semibold hover:border-[#C6923A] flex items-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-[#221A17] text-sm font-semibold hover:border-[#C6923A] flex items-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>Eksporter JSON</span>
@@ -159,7 +159,7 @@ export function PlanView({
                 type="button"
                 disabled={importing}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-white text-xs font-semibold hover:bg-[#B51A22] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
+                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#D6242C] text-white text-sm font-semibold hover:bg-[#B51A22] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
               >
                 <Upload className="w-4 h-4 shrink-0" />
                 <span>{importing ? 'Importerer...' : 'Importer JSON'}</span>
@@ -177,7 +177,7 @@ export function PlanView({
       </div>
 
       {statusMessage && (
-        <div className="text-sm text-[#143326] bg-[#FDF4DC] border-2 border-[#F2C964] rounded-xl px-4 py-3 break-words shadow-sm">
+        <div className="text-base text-[#143326] bg-[#FDF4DC] border-2 border-[#F2C964] rounded-xl px-4 py-3 break-words shadow-sm">
           {statusMessage}
         </div>
       )}
@@ -185,7 +185,7 @@ export function PlanView({
       {!isAdminUnlocked && (
         <div className="bg-[#FFFDF9] border border-[#E4D9C8] rounded-2xl p-5 flex items-start gap-3">
           <Lock className="w-5 h-5 text-[#A61C24] shrink-0 mt-0.5" />
-          <p className="text-sm text-[#574942] leading-relaxed">
+          <p className="text-base text-[#574942] leading-relaxed">
             Hemmelige gave-gemmesteder og eksport er skjult, så {config.recipientName} ikke ved et uheld ser svarene. Indtast admin-koden i Nisseværkstedet for at se og redigere hele planen.
           </p>
         </div>
@@ -198,10 +198,10 @@ export function PlanView({
           return (
             <article
               key={door.day}
-              className="min-w-0 bg-[#FFFDF9] border border-[#E4D9C8] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4"
+              className="min-w-0 bg-[#FFFDF9] border border-[#E4D9C8] rounded-2xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B5A50]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#6B5A50]">
                   <div className="flex items-center gap-2">
                     <span className="font-mono-tabular font-semibold text-[#A61C24]">
                       {door.day}. dec
@@ -211,28 +211,23 @@ export function PlanView({
                   </div>
                   {solved && (
                     <span className="inline-flex items-center gap-1 text-[#143326] font-semibold">
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-4 h-4" />
                       Fundet
                     </span>
                   )}
                 </div>
 
-                <h2 className="font-display text-lg font-semibold text-[#143326] break-words">
+                <h2 className="font-display text-xl font-semibold text-[#143326] break-words">
                   {door.title}
                 </h2>
 
-                <p className="text-xs leading-relaxed text-[#574942] line-clamp-3 break-words">
+                <p className="text-sm leading-relaxed text-[#574942] line-clamp-3 break-words">
                   {door.prompt}
                 </p>
-
-                <div className="pt-1 text-xs text-[#7A5416] break-words">
-                  <span className="font-semibold">{config.helperName}: </span>
-                  {door.ravenTask}
-                </div>
               </div>
 
               <div className="pt-3 border-t border-[#E4D9C8] flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 text-xs">
+                <div className="min-w-0 flex-1 text-sm">
                   {isAdminUnlocked ? (
                     <span className="text-[#143326] font-medium block truncate">
                       Gemmested: {door.hidingSpot}
@@ -246,9 +241,9 @@ export function PlanView({
                   <button
                     type="button"
                     onClick={() => onEditDoor(door.day)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#F8F4EC] border border-[#E4D9C8] text-xs font-semibold text-[#143326] hover:border-[#A61C24] flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#F8F4EC] border border-[#E4D9C8] text-sm font-semibold text-[#143326] hover:border-[#A61C24] flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    <Edit3 className="w-4 h-4" />
                     <span>Redigér</span>
                   </button>
                 )}

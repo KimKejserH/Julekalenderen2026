@@ -39,13 +39,13 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
       >
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#A61C24]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
               <KeyRound className="w-4 h-4" />
               <span>Test & Opsætning</span>
             </div>
             <h2
               id="admin-code-title"
-              className="font-display text-xl font-semibold text-[#143326]"
+              className="font-display text-2xl font-semibold text-[#143326]"
             >
               Åbn Nisseværkstedet
             </h2>
@@ -60,7 +60,7 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
           </button>
         </div>
 
-        <p className="text-sm text-[#574942] leading-relaxed">
+        <p className="text-base text-[#574942] leading-relaxed">
           Indtast admin-koden for at konfigurere de 24 låger, ændre gemmesteder eller teste kalenderen.
         </p>
 
@@ -68,7 +68,7 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
           <div>
             <label
               htmlFor="admin-code-input"
-              className="block text-xs font-medium text-[#574942] mb-1.5"
+              className="block text-sm font-medium text-[#574942] mb-1.5"
             >
               Admin-kode
             </label>
@@ -85,12 +85,12 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
               autoCorrect="off"
               spellCheck={false}
               autoFocus
-              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-[#221A17] focus:outline-none focus:border-[#A61C24]"
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base text-[#221A17] focus:outline-none focus:border-[#A61C24]"
             />
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-[#A61C24]">
+            <p role="alert" className="text-sm text-[#A61C24]">
               {error}
             </p>
           )}
@@ -99,13 +99,13 @@ export function AdminCodeModal({ open, onClose, onUnlock }: AdminCodeModalProps)
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[48px] px-4 py-3 rounded-xl border border-[#E4D9C8] text-sm font-medium text-[#221A17] hover:bg-[#F8F4EC] cursor-pointer"
+              className="flex-1 min-h-[48px] px-4 py-3 rounded-xl border border-[#E4D9C8] text-base font-medium text-[#221A17] hover:bg-[#F8F4EC] cursor-pointer"
             >
               Annuller
             </button>
             <button
               type="submit"
-              className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] cursor-pointer"
+              className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-base font-semibold hover:bg-[#1E4635] cursor-pointer"
             >
               Lås op
             </button>
