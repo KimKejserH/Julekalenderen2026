@@ -6,7 +6,7 @@ export const DEFAULT_CONFIG_BASE: Omit<
 > = {
   title: 'Drillenissen på spil',
   subtitle:
-    'Drillenissen har gemt mors gaver! Kan Mette Mi og Raven mon sammen finde dem?',
+    'Drillenissen giver mor gaver, men har gemt dem rundt omkring i huset! Løs dagens opgave sammen med Raven for at få en ledetråd til, hvor pakken gemmer sig.',
   recipientName: 'Mette Mi',
   helperName: 'Raven',
   dailyLockMode: 'strict_daily',
@@ -17,20 +17,21 @@ type DoorTemplate = Omit<CalendarDoor, 'ownerUid' | 'allowedEmails' | 'updatedAt
 export const DEFAULT_DOOR_TEMPLATES: DoorTemplate[] = [
   {
     day: 1,
-    title: 'Nissens første drilleri',
+    title: 'Nissens julebudget',
     nisseMessage:
-      'Ho-ho-hi! Velkommen til 1. december, Mette Mi! Jeg har allerede listet mig rundt i huset i nat og gemt din første gave.',
+      'Ho ho hov! Nu er december begyndt, og julen kan godt blive dyr. Derfor har jeg fundet en lille gave, som måske kan hjælpe mor med julebudgettet. Men jeg har gemt den godt! Raven, vil du hjælpe mor med at regne?',
     taskType: 'riddle',
     prompt:
-      'Jeg har ingen mund, men jeg synger i december. Jeg står ofte i stuen med grønne grene og lys. Hvad er jeg?',
-    acceptedAnswers: ['juletræ', 'et juletræ', 'juletræet', 'grantræ'],
+      'Nissen har 2 pebernødder. Så finder han 1 mere. Hvor mange har han nu?',
+    acceptedAnswers: ['3', 'tre', '3 pebernødder', 'tre pebernødder'],
     quizOptions: [],
     correctOptionIndex: 0,
-    hint: 'Raven kan måske hjælpe mor med at pege på noget grønt med stjerne eller lys!',
-    ravenTask: 'Raven (3 år): Kan du sige "Ho ho ho!" som en drillenisse og give mor et high-five?',
-    ravenButtonLabel: 'Raven sagde Ho ho ho!',
-    hidingSpot: 'Kig inde i vaskemaskinen eller tørretumbleren (hvis den er slukket, hi-hi)!',
-    giftNote: 'Glædelig 1. december! Den første kalendergave er til at starte julemåneden rigtig godt.',
+    hint: 'Prøv at tælle fingrene, klodserne eller 3 pebernødder sammen med Raven: 1, 2, 3!',
+    ravenTask: 'Lad Raven tælle tre pebernødder, fingre eller klodser sammen med mor.',
+    ravenButtonLabel: 'Raven har talt til 3!',
+    hidingSpot:
+      'Ledetråd: Prøv at lede dér, hvor mor er kreativ og laver fint tøj.\nGemmested: Syværelset.',
+    giftNote: 'Dagens gave: Skrabejulekalender',
   },
   {
     day: 2,

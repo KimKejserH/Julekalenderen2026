@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
-import { DEFAULT_DOOR_TEMPLATES } from './data/defaultDoors';
+import { DEFAULT_CONFIG_BASE, DEFAULT_DOOR_TEMPLATES } from './data/defaultDoors';
 import type { CalendarConfig, CalendarDoor, DoorProgress } from './types/calendar';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -29,6 +29,8 @@ import {
   initializeDefaultCalendar,
   markDoorSolved,
   recordRavenHelper,
+  saveCalendarConfig,
+  saveCalendarDoor,
 } from './services/calendarService';
 import { JulehjerteMark, SpruceDivider } from './components/DanishDecor';
 import { DoorSheet } from './components/DoorSheet';
@@ -49,6 +51,7 @@ export default function App() {
   const [initializingCalendar, setInitializingCalendar] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
   const hasAttemptedInitRef = React.useRef(false);
+  const hasSyncedDec1Ref = React.useRef(false);
   const [doors, setDoors] = useState<CalendarDoor[]>([]);
   const [progressMap, setProgressMap] = useState<Record<number, DoorProgress>>({});
   const [accessDenied, setAccessDenied] = useState(false);
@@ -226,6 +229,45 @@ export default function App() {
     };
   }, [authReady, user, config]);
 
+  // One-time upgrade for untouched initial Dec 1 & subtitle in Firestore
+  useEffect(() => {
+    if (!authReady || !user || !config || doors.length === 0 || hasSyncedDec1Ref.current) {
+      return;
+    }
+    const isOwnerOrAdmin =
+      user.uid === config.ownerUid ||
+      (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+    if (!isOwnerOrAdmin) return;
+
+    const day1 = doors.find((d) => d.day === 1);
+    const needsDay1Update = day1?.title === 'Nissens første drilleri';
+    const needsSubtitleUpdate =
+      config.subtitle ===
+      'Drillenissen har gemt mors gaver! Kan Mette Mi og Raven mon sammen finde dem?';
+
+    hasSyncedDec1Ref.current = true;
+    if (!needsDay1Update && !needsSubtitleUpdate) return;
+
+    void (async () => {
+      try {
+        if (needsDay1Update) {
+          await saveCalendarDoor({
+            ...DEFAULT_DOOR_TEMPLATES[0],
+            ownerUid: config.ownerUid,
+            allowedEmails: config.allowedEmails,
+          });
+        }
+        if (needsSubtitleUpdate) {
+          await saveCalendarConfig(config, {
+            subtitle: DEFAULT_CONFIG_BASE.subtitle,
+          });
+        }
+      } catch {
+        // Ignore non-fatal background sync error
+      }
+    })();
+  }, [authReady, user, config, doors]);
+
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
@@ -354,7 +396,7 @@ export default function App() {
                   </h1>
 
                   <p className="text-sm sm:text-base leading-relaxed text-[#574942]">
-                    Drillenissen har gemt mors gaver! Kan Mette Mi og Raven mon sammen finde dem?
+                    {DEFAULT_CONFIG_BASE.subtitle}
                   </p>
                 </div>
 

@@ -577,7 +577,7 @@ export function AdminDrawer({
 
               <div>
                 <label className="block text-xs font-medium text-[#574942] mb-1">
-                  Hint (vises hvis de trykker på hint eller Raven hjælper)
+                  Hjælpe-hint til selve opgaven (vises hvis de trykker på hint)
                 </label>
                 <input
                   type="text"
@@ -628,10 +628,10 @@ export function AdminDrawer({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Hvor er gaven gemt? (Ledetråd / gemmested)
+                    Ledetråd & gemmested (brug evt. "Ledetråd: ..." og på næste linje "Gemmested: ...")
                   </label>
                   <textarea
-                    rows={2}
+                    rows={3}
                     required
                     maxLength={400}
                     value={hidingSpot}
@@ -641,7 +641,7 @@ export function AdminDrawer({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#574942] mb-1">
-                    Valgfri kærlig note om gaven
+                    Dagens gave / kærlig note (f.eks. "Dagens gave: Skrabejulekalender")
                   </label>
                   <input
                     type="text"

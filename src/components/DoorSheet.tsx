@@ -61,6 +61,7 @@ export function DoorSheet({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [ravenLocalHelped, setRavenLocalHelped] = useState(false);
+  const [showExactSpot, setShowExactSpot] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [giftImgError, setGiftImgError] = useState(false);
   const [ravenImgError, setRavenImgError] = useState(false);
@@ -72,6 +73,7 @@ export function DoorSheet({
     setFeedback(null);
     setShowHint(Boolean(progress?.ravenHelped));
     setRavenLocalHelped(Boolean(progress?.ravenHelped));
+    setShowExactSpot(false);
     setSubmitting(false);
     setGiftImgError(false);
     setRavenImgError(false);
@@ -293,18 +295,64 @@ export function DoorSheet({
                         <span>Opgaven er løst — her har Drillenissen gemt gaven</span>
                       </div>
 
-                      <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
-                          <MapPin className="w-4 h-4 shrink-0" />
-                          <span>Gavens gemmested</span>
-                        </div>
-                        <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug">
-                          {door.hidingSpot}
-                        </p>
-                      </div>
+                      {(() => {
+                        const rawSpot = door.hidingSpot.trim();
+                        const spotMatch = rawSpot.match(
+                          /^Ledetråd:\s*([\s\S]*?)\n+Gemmested:\s*([\s\S]+)$/i
+                        );
+                        if (spotMatch) {
+                          const clueText = spotMatch[1].trim();
+                          const exactSpot = spotMatch[2].trim();
+                          return (
+                            <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-3">
+                              <div className="space-y-1.5">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
+                                  <MapPin className="w-4 h-4 shrink-0" />
+                                  <span>Nissens ledetråd til gemmestedet</span>
+                                </div>
+                                <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                                  {clueText}
+                                </p>
+                              </div>
+
+                              <div className="pt-2 border-t border-[#C6923A]/35">
+                                {!showExactSpot ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowExactSpot(true)}
+                                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#FFFDF9] border border-[#C6923A] text-xs font-semibold text-[#7A5416] hover:bg-[#F8F4EC] cursor-pointer"
+                                  >
+                                    Kan I ikke finde den? Vis præcist gemmested
+                                  </button>
+                                ) : (
+                                  <div className="space-y-1">
+                                    <div className="text-[11px] font-semibold text-[#7A5416]">
+                                      Præcist gemmested
+                                    </div>
+                                    <p className="font-display text-base sm:text-lg font-semibold text-[#143326]">
+                                      {exactSpot}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="bg-[#F3E7CF]/55 border border-[#C6923A]/60 rounded-xl p-4 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#7A5416]">
+                              <MapPin className="w-4 h-4 shrink-0" />
+                              <span>Gavens gemmested</span>
+                            </div>
+                            <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                              {door.hidingSpot}
+                            </p>
+                          </div>
+                        );
+                      })()}
 
                       {door.giftNote ? (
-                        <p className="text-sm leading-relaxed text-[#574942]">
+                        <p className="text-sm font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
                           {door.giftNote}
                         </p>
                       ) : null}
