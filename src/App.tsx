@@ -440,6 +440,16 @@ export default function App() {
     [danishClockTick]
   );
 
+  const effectiveLayoutDay =
+    isAdminUnlocked && simulatedDay !== null && simulatedDay >= 1 && simulatedDay <= 24
+      ? simulatedDay
+      : copenhagenToday.year > 2026
+        ? 24
+        : copenhagenToday.year === 2026 && copenhagenToday.month === 12
+          ? copenhagenToday.day
+          : 0;
+  const showDoorsAboveHero = effectiveLayoutDay >= 2;
+
   const availabilities = useMemo(() => {
     const map: Record<number, ReturnType<typeof getDoorAvailability>> = {};
     const lockMode = config?.dailyLockMode ?? 'strict_daily';
@@ -840,9 +850,8 @@ export default function App() {
               }}
               onBackToCalendar={() => navigateTo('calendar')}
             />
-          ) : (
-            <div className="max-w-6xl mx-auto w-full px-safe py-4 sm:py-8 space-y-6 sm:space-y-8 overflow-x-clip">
-              {/* Hero Split */}
+          ) : (() => {
+            const heroSection = (
               <motion.section
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -912,10 +921,9 @@ export default function App() {
                   </div>
                 </div>
               </motion.section>
+            );
 
-              <SpruceDivider />
-
-              {/* Door Section: all 24 in Nisseværksted mode, only today's door otherwise */}
+            const doorsSection = (
               <section
                 aria-label={isAdminUnlocked ? 'De 24 julekalender-låger' : 'Dagens julekalender-låge'}
                 className="space-y-4"
@@ -951,7 +959,7 @@ export default function App() {
                               ? 'bg-gradient-to-br from-[#174D35] to-[#0F3524] text-[#FFFDF9] border-2 border-[#F2C964]'
                               : isAvailable
                                 ? 'bg-gradient-to-br from-[#DE262E] via-[#C41B22] to-[#981219] text-[#FFFDF9] border-2 border-[#F2C964] hover:brightness-105'
-                                : 'bg-gradient-to-br from-[#9D1B22] to-[#741218] text-[#FFFDF9]/90 border border-[#F2C964]/55'
+                                : 'bg-gradient-to-br from-[#64748B] via-[#475569] to-[#334155] text-[#F1F5F9] border border-[#CBD5E1]/40'
                           }`}
                         >
                           <div className="w-full flex items-center justify-end">
@@ -960,22 +968,28 @@ export default function App() {
                             ) : isAvailable ? (
                               <JulehjerteMark className="w-4 h-4 shrink-0" />
                             ) : (
-                              <Lock className="w-4 h-4 text-[#F2C964]/80 shrink-0" />
+                              <Lock className="w-4 h-4 text-[#CBD5E1] shrink-0" />
                             )}
                           </div>
 
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 border-[#F4CE6A] bg-black/15 flex items-center justify-center">
-                            <span className="font-mono-tabular text-2xl sm:text-3xl font-bold leading-none text-[#FDE49B]">
+                          <div
+                            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 flex items-center justify-center ${
+                              isSolved || isAvailable
+                                ? 'border-[#F4CE6A] bg-black/15'
+                                : 'border-[#CBD5E1]/60 bg-black/20'
+                            }`}
+                          >
+                            <span
+                              className={`font-mono-tabular text-2xl sm:text-3xl font-bold leading-none ${
+                                isSolved || isAvailable ? 'text-[#FDE49B]' : 'text-[#F1F5F9]'
+                              }`}
+                            >
                               {door.day}
                             </span>
                           </div>
 
-                          <div className="w-full text-center text-xs sm:text-sm font-semibold truncate text-[#FFFDF9]">
-                            {isSolved
-                              ? 'Fundet'
-                              : isAvailable
-                                ? 'Klar nu'
-                                : `${door.day}. dec`}
+                          <div className="w-full text-center text-xs sm:text-sm font-semibold truncate">
+                            {isSolved ? 'Fundet' : `${door.day}. dec`}
                           </div>
                         </button>
                       );
@@ -987,6 +1001,7 @@ export default function App() {
                       const availability = availabilities[door.day];
                       const isSolved = availability?.status === 'solved';
                       const isAvailable = availability?.status === 'available';
+                      const isLocked = !isSolved && !isAvailable;
 
                       return (
                         <button
@@ -994,55 +1009,78 @@ export default function App() {
                           type="button"
                           onClick={() => setActiveDoorDay(door.day)}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
-                          className={`group relative w-full min-w-0 overflow-hidden min-h-[260px] sm:min-h-[300px] rounded-3xl p-6 sm:p-8 grid grid-rows-[1fr_auto_1fr] gap-3 transition-transform duration-150 active:scale-[0.985] cursor-pointer shadow-2xl ${
+                          className={`group relative w-full min-w-0 overflow-hidden min-h-[280px] sm:min-h-[320px] rounded-3xl p-6 sm:p-8 grid grid-rows-[1fr_auto_1fr] gap-3 transition-transform duration-150 active:scale-[0.985] cursor-pointer shadow-2xl ${
                             isSolved
                               ? 'bg-gradient-to-br from-[#174D35] via-[#123E2B] to-[#0C2C1E] text-[#FFFDF9] border-2 border-[#F2C964]'
-                              : 'bg-gradient-to-br from-[#E12830] via-[#C61B22] to-[#981219] text-[#FFFDF9] border-2 border-[#F2C964] hover:brightness-105'
+                              : isAvailable
+                                ? 'bg-gradient-to-br from-[#E12830] via-[#C61B22] to-[#981219] text-[#FFFDF9] border-2 border-[#F2C964] hover:brightness-105'
+                                : 'bg-gradient-to-br from-[#64748B] via-[#475569] to-[#334155] text-[#F1F5F9] border-2 border-[#CBD5E1]/45'
                           }`}
                         >
-                          {/* Decorative inner gold frame */}
+                          {/* Decorative inner frame */}
                           <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-2.5 rounded-2xl border border-[#F2C964]/45"
+                            className={`pointer-events-none absolute inset-2.5 rounded-2xl border ${
+                              isLocked ? 'border-[#CBD5E1]/30' : 'border-[#F2C964]/45'
+                            }`}
                           />
 
-                          {/* Top status icon */}
-                          <div className="relative z-10 w-full self-start flex items-center justify-between">
-                            <span className="text-sm sm:text-base font-semibold uppercase tracking-wider text-[#FDE49B]">
-                              {door.day}. december
-                            </span>
-                            {isSolved ? (
-                              <Check className="w-5 h-5 text-[#F2C964] shrink-0" />
-                            ) : isAvailable ? (
-                              <span className="w-7 h-7 rounded-full bg-[#FFFDF9] border border-[#F2C964] flex items-center justify-center shrink-0">
-                                <JulehjerteMark className="w-4 h-4" />
+                          {/* Top area: status row + door heading centered above the door number */}
+                          <div className="relative z-10 w-full flex flex-col justify-between gap-2 min-w-0">
+                            <div className="w-full flex items-center justify-between">
+                              <span
+                                className={`text-sm sm:text-base font-semibold uppercase tracking-wider ${
+                                  isLocked ? 'text-[#E2E8F0]' : 'text-[#FDE49B]'
+                                }`}
+                              >
+                                {door.day}. december
                               </span>
-                            ) : (
-                              <Lock className="w-5 h-5 text-[#FDE49B] shrink-0" />
-                            )}
+                              {isSolved ? (
+                                <Check className="w-5 h-5 text-[#F2C964] shrink-0" />
+                              ) : isAvailable ? (
+                                <span className="w-7 h-7 rounded-full bg-[#FFFDF9] border border-[#F2C964] flex items-center justify-center shrink-0">
+                                  <JulehjerteMark className="w-4 h-4" />
+                                </span>
+                              ) : (
+                                <Lock className="w-5 h-5 text-[#E2E8F0] shrink-0" />
+                              )}
+                            </div>
+
+                            <div className="w-full text-center px-2 pt-1">
+                              <div className="text-xl sm:text-3xl font-display font-semibold text-[#FFFDF9] leading-tight text-balance break-words">
+                                {isLocked ? `Åbner ${door.day}. december` : door.title}
+                              </div>
+                            </div>
                           </div>
 
-                          {/* Centered gold medallion with big door number */}
+                          {/* Centered medallion with big door number */}
                           <div className="relative z-10 flex items-center justify-center py-1">
-                            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-[3px] border-[#F4CE6A] bg-[#840F15]/45 shadow-inner flex items-center justify-center">
-                              <span className="font-mono-tabular text-5xl sm:text-6xl font-bold leading-none text-[#FDE49B] drop-shadow-xs">
+                            <div
+                              className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full border-[3px] shadow-inner flex items-center justify-center ${
+                                isLocked
+                                  ? 'border-[#CBD5E1]/65 bg-black/20'
+                                  : 'border-[#F4CE6A] bg-[#840F15]/45'
+                              }`}
+                            >
+                              <span
+                                className={`font-mono-tabular text-5xl sm:text-6xl font-bold leading-none drop-shadow-xs ${
+                                  isLocked ? 'text-[#F8FAFC]' : 'text-[#FDE49B]'
+                                }`}
+                              >
                                 {door.day}
                               </span>
                             </div>
                           </div>
 
-                          {/* Bottom label */}
+                          {/* Bottom instruction (no "Klar nu") */}
                           <div className="relative z-10 self-end text-center space-y-1 max-w-full min-w-0">
-                            <div className="text-lg sm:text-2xl font-display font-semibold text-[#FFFDF9] truncate">
+                            <div
+                              className={`text-sm sm:text-base font-medium ${
+                                isLocked ? 'text-[#E2E8F0]' : 'text-[#FDE49B]/95'
+                              }`}
+                            >
                               {isSolved
-                                ? `${door.title} · Fundet`
-                                : isAvailable
-                                  ? `${door.title} · Klar nu`
-                                  : `Åbner ${door.day}. december`}
-                            </div>
-                            <div className="text-sm sm:text-base text-[#FDE49B]/95">
-                              {isSolved
-                                ? 'Tryk for at se dagens ledetråd igen'
+                                ? 'Fundet · Tryk for at se dagens ledetråd igen'
                                 : isAvailable
                                   ? 'Tryk for at åbne dagens låge'
                                   : 'Drillenissen holder lågen lukket til midnat'}
@@ -1054,8 +1092,26 @@ export default function App() {
                   </div>
                 )}
               </section>
-            </div>
-          )}
+            );
+
+            return (
+              <div className="max-w-6xl mx-auto w-full px-safe py-4 sm:py-8 space-y-6 sm:space-y-8 overflow-x-clip">
+                {showDoorsAboveHero ? (
+                  <>
+                    {doorsSection}
+                    <SpruceDivider />
+                    {heroSection}
+                  </>
+                ) : (
+                  <>
+                    {heroSection}
+                    <SpruceDivider />
+                    {doorsSection}
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </main>
 
         {/* Quiet Footer */}

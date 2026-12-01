@@ -138,6 +138,47 @@ export function normalizeAnswer(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = Math.abs(seed) + 137;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    const j = s % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+export function scrambleWordsDeterministically(sentence: string, seed: number): string[] {
+  const words = sentence
+    .trim()
+    .replace(/[.,!?;:]+$/g, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length <= 1) return words;
+
+  let shuffled = seededShuffle(words, seed);
+  const originalLower = words.map((w) => w.toLowerCase()).join(' ');
+  const shuffledLower = shuffled.map((w) => w.toLowerCase()).join(' ');
+  if (shuffledLower === originalLower) {
+    shuffled = [...words.slice(1), words[0]];
+  }
+  return shuffled;
+}
+
+export function scrambleLettersDeterministically(word: string, seed: number): string[] {
+  const chars = Array.from(word.trim().toUpperCase().replace(/\s+/g, ''));
+  if (chars.length <= 1) return chars;
+
+  let shuffled = seededShuffle(chars, seed);
+  if (shuffled.join('') === chars.join('')) {
+    shuffled = [...chars.slice(1), chars[0]];
+  }
+  return shuffled;
+}
+
 export function sanitizeDoorPayload(
   door: Omit<CalendarDoor, 'updatedAt'>
 ): Omit<CalendarDoor, 'updatedAt'> {
@@ -167,7 +208,7 @@ export function sanitizeDoorPayload(
     quizOptions: door.quizOptions
       .map((o) => o.trim().slice(0, 120))
       .filter(Boolean)
-      .slice(0, 6),
+      .slice(0, 20),
     correctOptionIndex: Math.min(5, Math.max(0, Math.round(door.correctOptionIndex))),
     hint: door.hint.trim().slice(0, 600),
     ravenTask: door.ravenTask.trim().slice(0, 300) || 'Giv mor et stort julekram!',

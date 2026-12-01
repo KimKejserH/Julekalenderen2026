@@ -128,7 +128,7 @@
         },
         "taskType": {
           "type": "string",
-          "enum": ["riddle", "quiz", "hunt", "kindness"],
+          "enum": ["riddle", "quiz", "word_order", "fill_blank", "anagram", "true_false", "hunt", "kindness"],
           "description": "Task format required to unlock the hiding spot."
         },
         "prompt": {
@@ -143,7 +143,7 @@
         },
         "quizOptions": {
           "type": "array",
-          "description": "Multiple-choice options for quiz tasks (max 6)."
+          "description": "Multiple-choice options or scrambled words for word_order tasks (max 20)."
         },
         "correctOptionIndex": {
           "type": "integer",

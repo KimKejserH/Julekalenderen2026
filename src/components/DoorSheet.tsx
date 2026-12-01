@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import type { CalendarDoor, DoorProgress } from '../types/calendar';
 import type { DoorAvailability } from '../utils/dateLock';
-import { normalizeAnswer } from '../utils/dateLock';
+import {
+  normalizeAnswer,
+  scrambleLettersDeterministically,
+  scrambleWordsDeterministically,
+} from '../utils/dateLock';
 import { JulehjerteMark } from './DanishDecor';
 
 interface DoorSheetProps {
@@ -35,6 +39,10 @@ const FORKERT_IMG = '/assets/aistudio/forkert_49f6b076.jpg';
 const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   riddle: 'Nisse-gåde',
   quiz: 'Jule-quiz',
+  word_order: 'Ord-puslespil',
+  fill_blank: 'Udfyld ordet',
+  anagram: 'Bogstav-rod',
+  true_false: 'Sandt eller falsk',
   hunt: 'Skattejagt i hjemmet',
   kindness: 'Hygge-opgave',
 };
@@ -111,14 +119,49 @@ export function DoorSheet({
     }
   };
 
+  const isTextTask =
+    door.taskType === 'riddle' ||
+    door.taskType === 'word_order' ||
+    door.taskType === 'fill_blank' ||
+    door.taskType === 'anagram';
+
+  const isChoiceTask = door.taskType === 'quiz' || door.taskType === 'true_false';
+
+  const scrambledWords =
+    door.taskType === 'word_order'
+      ? door.quizOptions.length > 0
+        ? door.quizOptions
+        : scrambleWordsDeterministically(door.acceptedAnswers[0] ?? '', door.day * 31 + 7)
+      : [];
+
+  const scrambledLetters =
+    door.taskType === 'anagram'
+      ? door.quizOptions[0]?.trim()
+        ? door.quizOptions[0].includes(' ')
+          ? door.quizOptions[0].trim().toUpperCase().split(/\s+/)
+          : Array.from(door.quizOptions[0].trim().toUpperCase())
+        : scrambleLettersDeterministically(door.acceptedAnswers[0] ?? '', door.day * 19 + 3)
+      : [];
+
+  const trueFalseOptions =
+    door.quizOptions.length >= 2 ? door.quizOptions.slice(0, 2) : ['Sandt', 'Falsk'];
+
   const handleAttemptSolve = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (submitting || isSolved) return;
 
-    if (door.taskType === 'riddle') {
+    if (isTextTask) {
       const cleanGuess = normalizeAnswer(riddleInput);
       if (!cleanGuess) {
-        setFeedback('Skriv et lille gæt i feltet først.');
+        setFeedback(
+          door.taskType === 'word_order'
+            ? 'Skriv sætningen i den rigtige rækkefølge først.'
+            : door.taskType === 'fill_blank'
+              ? 'Skriv det manglende ord i feltet først.'
+              : door.taskType === 'anagram'
+                ? 'Skriv det rigtige ord i feltet først.'
+                : 'Skriv et lille gæt i feltet først.'
+        );
         return;
       }
       const valid = door.acceptedAnswers.some(
@@ -133,7 +176,7 @@ export function DoorSheet({
       }
     }
 
-    if (door.taskType === 'quiz') {
+    if (isChoiceTask) {
       if (selectedQuizIdx === null) {
         setFeedback('Vælg et af svarene nedenfor først.');
         return;
@@ -445,19 +488,99 @@ export function DoorSheet({
                       <div className="text-sm font-semibold text-[#6B5A50]">
                         Dagens opgave ({helperName} hjælper mor)
                       </div>
-                      <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-snug whitespace-pre-line">
-                        {door.prompt}
-                      </p>
+                      {door.taskType === 'fill_blank' && /_{3,}/.test(door.prompt) ? (
+                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-relaxed whitespace-pre-line">
+                          {door.prompt.split(/(_{3,})/g).map((part, idx) =>
+                            /^_{3,}$/.test(part) ? (
+                              <span
+                                key={idx}
+                                className="inline-block min-w-[90px] px-2.5 py-0.5 mx-1 rounded-lg border-2 border-dashed border-[#C6923A] bg-[#FDF4DC] text-[#A61C24] font-semibold text-center align-baseline"
+                              >
+                                {riddleInput.trim() || '_____'}
+                              </span>
+                            ) : (
+                              <React.Fragment key={idx}>{part}</React.Fragment>
+                            )
+                          )}
+                        </p>
+                      ) : (
+                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-snug whitespace-pre-line">
+                          {door.prompt}
+                        </p>
+                      )}
                     </div>
 
-                    {door.taskType === 'riddle' && (
+                    {door.taskType === 'word_order' && scrambledWords.length > 0 && (
+                      <div className="bg-[#FDF4DC]/75 border-2 border-[#F2C964] rounded-2xl p-4 space-y-2.5">
+                        <div className="text-sm font-semibold text-[#7A5416]">
+                          Ord i forkert rækkefølge (tryk på ordene eller skriv selv):
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {scrambledWords.map((word, idx) => (
+                            <button
+                              key={`${word}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setRiddleInput((prev) =>
+                                  prev.trim() ? `${prev.trim()} ${word}` : word
+                                );
+                                if (feedback) setFeedback(null);
+                              }}
+                              className="min-h-[42px] px-3.5 py-1.5 rounded-xl bg-[#FFFDF9] border-2 border-[#F2C964] text-[#143326] font-display text-lg font-semibold hover:bg-[#F3E7CF] active:scale-[0.97] transition-transform cursor-pointer shadow-xs"
+                            >
+                              {word}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {door.taskType === 'anagram' && scrambledLetters.length > 0 && (
+                      <div className="bg-[#FDF4DC]/75 border-2 border-[#F2C964] rounded-2xl p-4 space-y-2.5">
+                        <div className="text-sm font-semibold text-[#7A5416]">
+                          Blandede bogstaver — hvilket ord gemmer sig her?
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {scrambledLetters.map((letter, idx) => (
+                            <span
+                              key={`${letter}-${idx}`}
+                              className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#C41B22] border-2 border-[#F2C964] text-[#FFFDF9] font-display text-xl sm:text-2xl font-bold flex items-center justify-center shadow-sm"
+                            >
+                              {letter}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {isTextTask && (
                       <div className="space-y-2">
-                        <label
-                          htmlFor="riddle-answer"
-                          className="block text-sm font-medium text-[#574942]"
-                        >
-                          Skriv jeres svar her
-                        </label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="riddle-answer"
+                            className="block text-sm font-medium text-[#574942]"
+                          >
+                            {door.taskType === 'word_order'
+                              ? 'Skriv sætningen i den rigtige rækkefølge'
+                              : door.taskType === 'fill_blank'
+                                ? 'Skriv det manglende ord'
+                                : door.taskType === 'anagram'
+                                  ? 'Skriv det rigtige ord'
+                                  : 'Skriv jeres svar her'}
+                          </label>
+                          {riddleInput && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRiddleInput('');
+                                if (feedback) setFeedback(null);
+                              }}
+                              className="text-sm font-semibold text-[#A61C24] hover:underline cursor-pointer"
+                            >
+                              Ryd
+                            </button>
+                          )}
+                        </div>
                         <input
                           id="riddle-answer"
                           type="text"
@@ -466,7 +589,15 @@ export function DoorSheet({
                             setRiddleInput(e.target.value);
                             if (feedback) setFeedback(null);
                           }}
-                          placeholder="Skriv svaret..."
+                          placeholder={
+                            door.taskType === 'word_order'
+                              ? 'Skriv hele sætningen her...'
+                              : door.taskType === 'fill_blank'
+                                ? 'Skriv det manglende ord...'
+                                : door.taskType === 'anagram'
+                                  ? 'Skriv det rigtige ord...'
+                                  : 'Skriv svaret...'
+                          }
                           autoComplete="off"
                           className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base text-[#221A17] placeholder:text-[#8E7D72] focus:outline-none focus:border-[#A61C24]"
                         />
@@ -488,6 +619,32 @@ export function DoorSheet({
                               className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-medium border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                                 selected
                                   ? 'bg-[#143326] text-[#FFFDF9] border-[#143326]'
+                                  : 'bg-[#F8F4EC] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
+                              }`}
+                            >
+                              <span>{option}</span>
+                              {selected && <Check className="w-5 h-5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {door.taskType === 'true_false' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {trueFalseOptions.map((option, idx) => {
+                          const selected = selectedQuizIdx === idx;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setSelectedQuizIdx(idx);
+                                if (feedback) setFeedback(null);
+                              }}
+                              className={`w-full min-h-[56px] px-5 py-3.5 rounded-xl text-center text-lg font-display font-semibold border-2 transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                                selected
+                                  ? 'bg-[#143326] text-[#FFFDF9] border-[#F2C964]'
                                   : 'bg-[#F8F4EC] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
                               }`}
                             >

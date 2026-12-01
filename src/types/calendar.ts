@@ -1,4 +1,12 @@
-export type TaskType = 'riddle' | 'quiz' | 'hunt' | 'kindness';
+export type TaskType =
+  | 'riddle'
+  | 'quiz'
+  | 'word_order'
+  | 'fill_blank'
+  | 'anagram'
+  | 'true_false'
+  | 'hunt'
+  | 'kindness';
 
 export type DailyLockMode = 'strict_daily' | 'catch_up';
 

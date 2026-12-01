@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  Shuffle,
   Trash2,
   UserPlus,
   X,
@@ -23,6 +24,10 @@ import {
   saveCalendarDoor,
   resetAllProgress,
 } from '../services/calendarService';
+import {
+  scrambleLettersDeterministically,
+  scrambleWordsDeterministically,
+} from '../utils/dateLock';
 import { ImageFieldEditor } from './ImageFieldEditor';
 
 const DEFAULT_HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
@@ -213,10 +218,18 @@ export function AdminDrawer({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const parsedOptions = quizOptionsText
+      let parsedOptions = quizOptionsText
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean);
+
+      if (taskType === 'true_false') {
+        parsedOptions = parsedOptions.length >= 2 ? parsedOptions.slice(0, 2) : ['Sandt', 'Falsk'];
+      } else if (taskType === 'word_order' && parsedOptions.length === 0 && parsedAnswers[0]) {
+        parsedOptions = scrambleWordsDeterministically(parsedAnswers[0], selectedDay * 31 + 7);
+      }
+
+      const maxOptionIdx = taskType === 'true_false' ? 1 : Math.max(0, parsedOptions.length - 1);
 
       await saveCalendarDoor({
         day: selectedDay,
@@ -226,10 +239,7 @@ export function AdminDrawer({
         prompt,
         acceptedAnswers: parsedAnswers,
         quizOptions: parsedOptions,
-        correctOptionIndex: Math.min(
-          Math.max(0, correctOptionIndex),
-          Math.max(0, parsedOptions.length - 1)
-        ),
+        correctOptionIndex: Math.min(Math.max(0, correctOptionIndex), maxOptionIdx),
         hint,
         ravenTask: current.ravenTask || 'Hjælp mor med dagens opgave!',
         ravenButtonLabel: current.ravenButtonLabel || 'Hjælp aktiveret!',
@@ -574,7 +584,20 @@ export function AdminDrawer({
                   <select
                     value={taskType}
                     onChange={(e) => {
-                      setTaskType(e.target.value as TaskType);
+                      const nextType = e.target.value as TaskType;
+                      setTaskType(nextType);
+                      if (nextType === 'true_false') {
+                        const existingOpts = quizOptionsText
+                          .split('\n')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        if (existingOpts.length !== 2) {
+                          setQuizOptionsText('Sandt\nFalsk');
+                        }
+                        if (correctOptionIndex > 1) {
+                          setCorrectOptionIndex(0);
+                        }
+                      }
                       setIsDoorDirty(true);
                       setSaveNotice(null);
                       setSaveError(null);
@@ -582,7 +605,11 @@ export function AdminDrawer({
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   >
                     <option value="riddle">Gåde med svarfelt</option>
+                    <option value="word_order">Ord i forkert rækkefølge (skriv sætningen)</option>
+                    <option value="fill_blank">Udfyld det manglende ord</option>
+                    <option value="anagram">Bogstav-rod (gæt det blandede ord)</option>
                     <option value="quiz">Flervalgs-quiz</option>
+                    <option value="true_false">Sandt eller falsk</option>
                     <option value="hunt">Skattejagt i hjemmet</option>
                     <option value="kindness">Kærlig hygge-opgave</option>
                   </select>
@@ -627,6 +654,17 @@ export function AdminDrawer({
                   required
                   maxLength={1200}
                   value={prompt}
+                  placeholder={
+                    taskType === 'word_order'
+                      ? 'F.eks.: Sæt drillenissens blandede ord i den rigtige rækkefølge!'
+                      : taskType === 'fill_blank'
+                        ? 'F.eks.: På loftet sidder _____ med sin julegrød.'
+                        : taskType === 'anagram'
+                          ? 'F.eks.: Drillenissen har rodet bogstaverne sammen — hvilket ord er det?'
+                          : taskType === 'true_false'
+                            ? 'F.eks.: Sandt eller falsk: Drillenissen elsker kold agurkesuppe mere end risengrød.'
+                            : undefined
+                  }
                   onChange={(e) => {
                     setPrompt(e.target.value);
                     setIsDoorDirty(true);
@@ -635,6 +673,11 @@ export function AdminDrawer({
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                 />
+                {taskType === 'fill_blank' && (
+                  <p className="text-xs text-[#6B5A50] mt-1">
+                    Tip: Skriv fem understregninger <code className="font-mono">_____</code> der hvor det manglende ord skal stå.
+                  </p>
+                )}
               </div>
 
               <ImageFieldEditor
@@ -649,22 +692,131 @@ export function AdminDrawer({
                 }}
               />
 
-              {taskType === 'riddle' && (
-                <div>
-                  <label className="block text-sm font-medium text-[#574942] mb-1">
-                    Godkendte svar (adskil med komma, f.eks. "juletræ, et juletræ")
-                  </label>
-                  <input
-                    type="text"
-                    value={acceptedAnswersText}
-                    onChange={(e) => {
-                      setAcceptedAnswersText(e.target.value);
-                      setIsDoorDirty(true);
-                      setSaveNotice(null);
-                      setSaveError(null);
-                    }}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
-                  />
+              {(taskType === 'riddle' ||
+                taskType === 'word_order' ||
+                taskType === 'fill_blank' ||
+                taskType === 'anagram') && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-[#574942] mb-1">
+                      {taskType === 'word_order'
+                        ? 'Rigtig sætning (adskil evt. flere godkendte sætninger med komma)'
+                        : taskType === 'fill_blank'
+                          ? 'Det manglende ord (adskil evt. synonymer med komma)'
+                          : taskType === 'anagram'
+                            ? 'Det rigtige ord (adskil evt. synonymer med komma)'
+                            : 'Godkendte svar (adskil med komma, f.eks. "juletræ, et juletræ")'}
+                    </label>
+                    <input
+                      type="text"
+                      value={acceptedAnswersText}
+                      placeholder={
+                        taskType === 'word_order'
+                          ? 'F.eks.: Drillenissen elsker varm risengrød'
+                          : taskType === 'fill_blank'
+                            ? 'F.eks.: nissen'
+                            : taskType === 'anagram'
+                              ? 'F.eks.: pebernødder'
+                              : undefined
+                      }
+                      onChange={(e) => {
+                        setAcceptedAnswersText(e.target.value);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
+                    />
+                  </div>
+
+                  {taskType === 'word_order' && (
+                    <div className="bg-[#FDF4DC]/60 border border-[#C6923A]/50 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-sm font-medium text-[#574942]">
+                          Ord i forkert rækkefølge (ét ord pr. linje — maks. 20)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstSentence = acceptedAnswersText
+                              .split(',')[0]
+                              ?.trim();
+                            if (!firstSentence) return;
+                            const scrambled = scrambleWordsDeterministically(
+                              firstSentence,
+                              selectedDay * 31 + Date.now() % 97
+                            );
+                            setQuizOptionsText(scrambled.join('\n'));
+                            setIsDoorDirty(true);
+                            setSaveNotice(null);
+                            setSaveError(null);
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Shuffle className="w-3.5 h-3.5" />
+                          <span>Bland ord fra sætningen</span>
+                        </button>
+                      </div>
+                      <textarea
+                        rows={4}
+                        value={quizOptionsText}
+                        placeholder={'risengrød\nDrillenissen\nvarm\nelsker'}
+                        onChange={(e) => {
+                          setQuizOptionsText(e.target.value);
+                          setIsDoorDirty(true);
+                          setSaveNotice(null);
+                          setSaveError(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                      />
+                      <p className="text-xs text-[#6B5A50]">
+                        Hvis du lader feltet stå tomt, blander spillet automatisk ordene fra den rigtige sætning.
+                      </p>
+                    </div>
+                  )}
+
+                  {taskType === 'anagram' && (
+                    <div className="bg-[#FDF4DC]/60 border border-[#C6923A]/50 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-sm font-medium text-[#574942]">
+                          Blandede bogstaver (valgfrit — ellers blandes automatisk)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstWord = acceptedAnswersText
+                              .split(',')[0]
+                              ?.trim();
+                            if (!firstWord) return;
+                            const scrambled = scrambleLettersDeterministically(
+                              firstWord,
+                              selectedDay * 19 + Date.now() % 97
+                            );
+                            setQuizOptionsText(scrambled.join(' '));
+                            setIsDoorDirty(true);
+                            setSaveNotice(null);
+                            setSaveError(null);
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Shuffle className="w-3.5 h-3.5" />
+                          <span>Bland bogstaver</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={quizOptionsText.split('\n')[0] ?? ''}
+                        placeholder="F.eks.: R E D Ø B N E P (eller lad stå tom)"
+                        onChange={(e) => {
+                          setQuizOptionsText(e.target.value);
+                          setIsDoorDirty(true);
+                          setSaveNotice(null);
+                          setSaveError(null);
+                        }}
+                        className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -703,6 +855,44 @@ export function AdminDrawer({
                       }}
                       className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                     />
+                  </div>
+                </div>
+              )}
+
+              {taskType === 'true_false' && (
+                <div className="bg-[#FDF4DC]/60 border border-[#C6923A]/50 rounded-2xl p-4 space-y-2.5">
+                  <div className="text-sm font-medium text-[#574942]">
+                    Hvad er det rigtige svar?
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      { idx: 0, label: 'Sandt' },
+                      { idx: 1, label: 'Falsk' },
+                    ].map((opt) => {
+                      const active = correctOptionIndex === opt.idx;
+                      return (
+                        <button
+                          key={opt.idx}
+                          type="button"
+                          onClick={() => {
+                            setCorrectOptionIndex(opt.idx);
+                            if (quizOptionsText.split('\n').filter(Boolean).length !== 2) {
+                              setQuizOptionsText('Sandt\nFalsk');
+                            }
+                            setIsDoorDirty(true);
+                            setSaveNotice(null);
+                            setSaveError(null);
+                          }}
+                          className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base border-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#143326] text-[#FFFDF9] border-[#143326]'
+                              : 'bg-[#FFFDF9] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

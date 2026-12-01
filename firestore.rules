@@ -125,10 +125,10 @@ service cloud.firestore {
         && data.day is int && data.day >= 1 && data.day <= 24
         && isValidString(data.title, 1, 100)
         && isValidString(data.nisseMessage, 1, 1200)
-        && data.taskType in ['riddle', 'quiz', 'hunt', 'kindness']
+        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness']
         && isValidString(data.prompt, 1, 1200)
         && isValidStringList(data.acceptedAnswers, 10)
-        && isValidStringList(data.quizOptions, 6)
+        && isValidStringList(data.quizOptions, 20)
         && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
         && isValidString(data.hint, 0, 600)
         && isValidString(data.ravenTask, 1, 300)

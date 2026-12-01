@@ -31,6 +31,10 @@ interface PlanViewProps {
 const TASK_LABELS: Record<CalendarDoor['taskType'], string> = {
   riddle: 'Gåde',
   quiz: 'Quiz',
+  word_order: 'Ord-puslespil',
+  fill_blank: 'Udfyld ordet',
+  anagram: 'Bogstav-rod',
+  true_false: 'Sandt eller falsk',
   hunt: 'Skattejagt',
   kindness: 'Hygge-opgave',
 };
