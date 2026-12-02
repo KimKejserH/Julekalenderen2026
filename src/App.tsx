@@ -69,6 +69,7 @@ import {
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
+const APP_VERSION = '1.1';
 
 function readFrontpageCache(): PublicFrontpage | null {
   try {
@@ -1057,6 +1058,9 @@ export default function App() {
                 >
                   Skift Google-konto
                 </button>
+                <div className="pt-1 text-center text-xs font-mono-tabular text-[#8C7A6E]">
+                  Version {APP_VERSION}
+                </div>
               </div>
             </nav>
           </div>
