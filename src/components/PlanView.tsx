@@ -227,7 +227,7 @@ export function PlanView({
                   {door.title}
                 </h2>
 
-                <p className="text-sm leading-relaxed text-[#574942] line-clamp-3 break-words">
+                <p className="text-sm leading-relaxed text-[#574942] line-clamp-3 whitespace-pre-wrap break-words">
                   {door.prompt}
                 </p>
               </div>

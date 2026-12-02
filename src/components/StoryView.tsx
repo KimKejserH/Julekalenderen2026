@@ -422,7 +422,7 @@ export function StoryView({
             </h1>
 
             {displayIntro && (
-              <p className="text-base sm:text-[18px] leading-relaxed text-[#3A2E28] whitespace-pre-line break-words pt-1">
+              <p className="text-base sm:text-[18px] leading-relaxed text-[#3A2E28] whitespace-pre-wrap break-words pt-1">
                 {displayIntro}
               </p>
             )}
@@ -448,7 +448,7 @@ export function StoryView({
                     </h2>
                   )}
                   {block.text && (
-                    <p className="text-base sm:text-[18px] leading-relaxed text-[#3A2E28] whitespace-pre-line break-words">
+                    <p className="text-base sm:text-[18px] leading-relaxed text-[#3A2E28] whitespace-pre-wrap break-words">
                       {block.text}
                     </p>
                   )}

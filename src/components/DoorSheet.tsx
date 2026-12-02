@@ -385,7 +385,7 @@ export function DoorSheet({
                       <JulehjerteMark className="w-4 h-4 shrink-0" />
                       <span>Besked fra Drillenissen til {recipientName}</span>
                     </div>
-                    <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17]">
+                    <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17] whitespace-pre-wrap break-words">
                       “{door.nisseMessage}”
                     </p>
                   </div>
@@ -428,13 +428,13 @@ export function DoorSheet({
                                   <MapPin className="w-4 h-4 shrink-0" />
                                   <span>Ledetråd</span>
                                 </div>
-                                <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                                <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-wrap break-words">
                                   {clueText}
                                 </p>
                               </div>
 
                               {door.giftNote ? (
-                                <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                                <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-wrap break-words">
                                   {door.giftNote}
                                 </p>
                               ) : null}
@@ -460,7 +460,7 @@ export function DoorSheet({
                                       <AlertTriangle className="w-4 h-4 shrink-0" />
                                       <span>Snyde-afsløring! Gaven er gemt her:</span>
                                     </div>
-                                    <p className="font-display text-lg sm:text-xl font-semibold text-[#143326]">
+                                    <p className="font-display text-lg sm:text-xl font-semibold text-[#143326] whitespace-pre-wrap break-words">
                                       {exactSpot}
                                     </p>
                                   </div>
@@ -476,13 +476,13 @@ export function DoorSheet({
                                 <MapPin className="w-4 h-4 shrink-0" />
                                 <span>Ledetråd</span>
                               </div>
-                              <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-line">
+                              <p className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug whitespace-pre-wrap break-words">
                                 {door.hidingSpot}
                               </p>
                             </div>
 
                             {door.giftNote ? (
-                              <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-line">
+                              <p className="text-base font-medium leading-relaxed text-[#143326] bg-[#F8F4EC] border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-wrap break-words">
                                 {door.giftNote}
                               </p>
                             ) : null}
@@ -544,7 +544,7 @@ export function DoorSheet({
                         Dagens opgave ({helperName} hjælper mor)
                       </div>
                       {door.taskType === 'fill_blank' && /_{3,}/.test(door.prompt) ? (
-                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-relaxed whitespace-pre-line">
+                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-relaxed whitespace-pre-wrap break-words">
                           {door.prompt.split(/(_{3,})/g).map((part, idx) =>
                             /^_{3,}$/.test(part) ? (
                               <span
@@ -559,7 +559,7 @@ export function DoorSheet({
                           )}
                         </p>
                       ) : (
-                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-snug whitespace-pre-line">
+                        <p className="font-display text-xl sm:text-2xl font-medium text-[#143326] leading-snug whitespace-pre-wrap break-words">
                           {door.prompt}
                         </p>
                       )}
@@ -723,7 +723,7 @@ export function DoorSheet({
                             <span>Brug for et lille nisse-hint?</span>
                           </button>
                         ) : door.hint ? (
-                          <div className="text-sm leading-relaxed text-[#7A5416] bg-[#F3E7CF]/40 border border-[#E4D9C8] rounded-xl px-4 py-3">
+                          <div className="text-sm leading-relaxed text-[#7A5416] bg-[#F3E7CF]/40 border border-[#E4D9C8] rounded-xl px-4 py-3 whitespace-pre-wrap break-words">
                             <span className="font-semibold">Hint fra Nissen: </span>
                             {door.hint}
                           </div>

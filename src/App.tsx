@@ -634,7 +634,7 @@ export default function App() {
                     {preLoginTitle}
                   </h1>
 
-                  <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
+                  <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-wrap break-words">
                     {preLoginSubtitle}
                   </p>
                 </div>
@@ -1046,7 +1046,7 @@ export default function App() {
                       {config.title}
                     </h1>
 
-                    <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-line break-words">
+                    <p className="text-base sm:text-[17px] leading-relaxed text-[#4A3B34] whitespace-pre-wrap break-words">
                       {config.subtitle}
                     </p>
                   </div>
