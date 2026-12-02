@@ -87,7 +87,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'title', 'subtitle', 'recipientName', 'helperName',
           'doorsHeading', 'doorsSubheading',
-          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'storyTitle', 'storyIntro',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage', 'defaultCorrectImage', 'defaultWrongImage',
           'dailyLockMode', 'ownerUid', 'ownerEmail', 'allowedEmails',
           'createdAt', 'updatedAt'
         ])
@@ -97,9 +98,13 @@ service cloud.firestore {
         && isValidString(data.helperName, 1, 60)
         && (!('doorsHeading' in data) || isValidString(data.doorsHeading, 0, 100))
         && (!('doorsSubheading' in data) || isValidString(data.doorsSubheading, 0, 160))
+        && (!('storyTitle' in data) || isValidString(data.storyTitle, 0, 100))
+        && (!('storyIntro' in data) || isValidString(data.storyIntro, 0, 1200))
         && (!('heroImage' in data) || isValidString(data.heroImage, 0, 200000))
         && (!('defaultGiftImage' in data) || isValidString(data.defaultGiftImage, 0, 200000))
         && (!('defaultRavenImage' in data) || isValidString(data.defaultRavenImage, 0, 200000))
+        && (!('defaultCorrectImage' in data) || isValidString(data.defaultCorrectImage, 0, 200000))
+        && (!('defaultWrongImage' in data) || isValidString(data.defaultWrongImage, 0, 200000))
         && data.dailyLockMode in ['strict_daily', 'catch_up']
         && isValidId(data.ownerUid)
         && isValidString(data.ownerEmail, 3, 128)
@@ -119,7 +124,7 @@ service cloud.firestore {
           'day', 'title', 'nisseMessage', 'taskType', 'prompt',
           'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
           'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
-          'taskImage', 'revealImage',
+          'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
           'ownerUid', 'allowedEmails', 'updatedAt'
         ])
         && data.day is int && data.day >= 1 && data.day <= 24
@@ -137,6 +142,9 @@ service cloud.firestore {
         && isValidString(data.giftNote, 0, 600)
         && (!('taskImage' in data) || isValidString(data.taskImage, 0, 200000))
         && (!('revealImage' in data) || isValidString(data.revealImage, 0, 200000))
+        && (!('correctImage' in data) || isValidString(data.correctImage, 0, 200000))
+        && (!('wrongImage' in data) || isValidString(data.wrongImage, 0, 200000))
+        && (!('nisseImage' in data) || isValidString(data.nisseImage, 0, 200000))
         && isValidId(data.ownerUid)
         && isValidEmailList(data.allowedEmails, 10)
         && data.updatedAt is timestamp;
@@ -172,6 +180,38 @@ service cloud.firestore {
         && isValidString(data.title, 1, 100)
         && isValidString(data.subtitle, 1, 1200)
         && isValidString(data.heroImage, 0, 200000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryBlock(data) {
+      return data.keys().hasAll([
+          'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && isValidString(data.heading, 0, 120)
+        && isValidString(data.text, 0, 4000)
+        && isValidString(data.image, 0, 200000)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'order', 'image', 'caption', 'ownerUid', 'allowedEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order', 'image', 'caption', 'ownerUid', 'allowedEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && isValidString(data.image, 1, 200000)
+        && isValidString(data.caption, 0, 200)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -231,7 +271,8 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'subtitle', 'recipientName', 'helperName',
           'doorsHeading', 'doorsSubheading',
-          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'storyTitle', 'storyIntro',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage', 'defaultCorrectImage', 'defaultWrongImage',
           'dailyLockMode', 'allowedEmails', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(calendarId) && isAdmin();
@@ -260,7 +301,7 @@ service cloud.firestore {
             'title', 'nisseMessage', 'taskType', 'prompt',
             'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
             'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
-            'taskImage', 'revealImage',
+            'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
             'allowedEmails', 'updatedAt'
           ]);
         allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
@@ -307,6 +348,60 @@ service cloud.firestore {
             )
           );
         allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
+      }
+
+      match /storyBlocks/{blockId} {
+        allow get: if isValidId(calendarId) && isValidId(blockId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidStoryBlock(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidStoryBlock(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'heading', 'text', 'image', 'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidId(blockId) && isCalendarOwner(calendarId);
+      }
+
+      match /galleryItems/{itemId} {
+        allow get: if isValidId(calendarId) && isValidId(itemId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidId(itemId)
+          && isCalendarOwner(calendarId)
+          && isValidGalleryItem(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidId(itemId)
+          && isCalendarOwner(calendarId)
+          && isValidGalleryItem(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'image', 'caption', 'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidId(itemId) && isCalendarOwner(calendarId);
       }
     }
   }

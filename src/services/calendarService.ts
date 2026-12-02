@@ -10,12 +10,19 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { DEFAULT_CONFIG_BASE, DEFAULT_DOOR_TEMPLATES } from '../data/defaultDoors';
+import {
+  DEFAULT_CONFIG_BASE,
+  DEFAULT_DOOR_TEMPLATES,
+  DEFAULT_FORKERT_IMG,
+  DEFAULT_RIGTIG_IMG,
+} from '../data/defaultDoors';
 import type {
   CalendarBackupPlan,
   CalendarConfig,
   CalendarDoor,
   DoorProgress,
+  GalleryItem,
+  StoryBlock,
 } from '../types/calendar';
 import { CALENDAR_ID, doorIdFromDay, sanitizeDoorPayload } from '../utils/dateLock';
 import { sanitizeImageValue } from '../utils/imageHelper';
@@ -80,9 +87,13 @@ export async function saveCalendarConfig(
       | 'helperName'
       | 'doorsHeading'
       | 'doorsSubheading'
+      | 'storyTitle'
+      | 'storyIntro'
       | 'heroImage'
       | 'defaultGiftImage'
       | 'defaultRavenImage'
+      | 'defaultCorrectImage'
+      | 'defaultWrongImage'
       | 'dailyLockMode'
       | 'allowedEmails'
     >
@@ -137,9 +148,15 @@ export async function saveCalendarConfig(
       doorsSubheading: (updates.doorsSubheading ?? config.doorsSubheading ?? '')
         .trim()
         .slice(0, 160),
+      storyTitle: (updates.storyTitle ?? config.storyTitle ?? 'Historien om Rudolfus')
+        .trim()
+        .slice(0, 100),
+      storyIntro: (updates.storyIntro ?? config.storyIntro ?? '').trim().slice(0, 1200),
       heroImage: nextHeroImage,
       defaultGiftImage: sanitizeImg(updates.defaultGiftImage ?? config.defaultGiftImage),
       defaultRavenImage: sanitizeImg(updates.defaultRavenImage ?? config.defaultRavenImage),
+      defaultCorrectImage: sanitizeImg(updates.defaultCorrectImage ?? config.defaultCorrectImage),
+      defaultWrongImage: sanitizeImg(updates.defaultWrongImage ?? config.defaultWrongImage),
       dailyLockMode: updates.dailyLockMode ?? config.dailyLockMode,
       allowedEmails: nextAllowed,
       updatedAt: serverTimestamp(),
@@ -169,11 +186,166 @@ export async function saveCalendarConfig(
           updatedAt: serverTimestamp(),
         });
       });
+
+      const storySnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'storyBlocks'));
+      storySnap.forEach((s) => {
+        batch.update(s.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      const gallerySnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'galleryItems'));
+      gallerySnap.forEach((g) => {
+        batch.update(g.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
+      });
     }
 
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `calendars/${CALENDAR_ID}`);
+  }
+}
+
+export async function saveStory(params: {
+  config: CalendarConfig;
+  storyTitle: string;
+  storyIntro: string;
+  blocks: Array<Pick<StoryBlock, 'id' | 'heading' | 'text' | 'image'>>;
+  existingBlockIds: string[];
+}): Promise<void> {
+  const { config, storyTitle, storyIntro, blocks, existingBlockIds } = params;
+  const calendarRef = doc(db, 'calendars', CALENDAR_ID);
+  const nextAllowed = Array.from(
+    new Set(
+      [
+        config.ownerEmail,
+        config.ownerEmail.toLowerCase(),
+        ...config.allowedEmails,
+      ]
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
+
+  const keptIds = new Set<string>();
+  try {
+    const batch = writeBatch(db);
+    batch.update(calendarRef, {
+      storyTitle: storyTitle.trim().slice(0, 100) || 'Historien om Rudolfus',
+      storyIntro: storyIntro.trim().slice(0, 1200),
+      updatedAt: serverTimestamp(),
+    });
+
+    blocks.slice(0, 100).forEach((block, index) => {
+      const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || `block_${index + 1}`;
+      keptIds.add(safeId);
+      const blockRef = doc(db, 'calendars', CALENDAR_ID, 'storyBlocks', safeId);
+      batch.set(blockRef, {
+        order: index,
+        heading: block.heading.trim().slice(0, 120),
+        text: block.text.trim().slice(0, 4000),
+        image: sanitizeImageValue(block.image),
+        ownerUid: config.ownerUid,
+        allowedEmails: nextAllowed,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    existingBlockIds.forEach((oldId) => {
+      if (!keptIds.has(oldId)) {
+        const oldRef = doc(db, 'calendars', CALENDAR_ID, 'storyBlocks', oldId);
+        batch.delete(oldRef);
+      }
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `calendars/${CALENDAR_ID}/storyBlocks`);
+  }
+}
+
+export async function addGalleryItems(params: {
+  config: CalendarConfig;
+  items: Array<{ image: string; caption?: string }>;
+  startOrder: number;
+}): Promise<void> {
+  const { config, items, startOrder } = params;
+  const nextAllowed = Array.from(
+    new Set(
+      [
+        config.ownerEmail,
+        config.ownerEmail.toLowerCase(),
+        ...config.allowedEmails,
+      ]
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
+
+  const validItems = items
+    .map((it) => ({
+      image: sanitizeImageValue(it.image),
+      caption: (it.caption ?? '').trim().slice(0, 200),
+    }))
+    .filter((it) => it.image.length > 0);
+
+  if (validItems.length === 0) return;
+
+  try {
+    const batch = writeBatch(db);
+    validItems.forEach((item, idx) => {
+      const id = `gal_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
+      const ref = doc(db, 'calendars', CALENDAR_ID, 'galleryItems', id);
+      const order = Math.min(500, Math.max(0, startOrder + idx));
+      batch.set(ref, {
+        order,
+        image: item.image,
+        caption: item.caption,
+        ownerUid: config.ownerUid,
+        allowedEmails: nextAllowed,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `calendars/${CALENDAR_ID}/galleryItems`);
+  }
+}
+
+export async function updateGalleryItemCaption(
+  item: GalleryItem,
+  caption: string
+): Promise<void> {
+  const ref = doc(db, 'calendars', CALENDAR_ID, 'galleryItems', item.id);
+  try {
+    await updateDoc(ref, {
+      caption: caption.trim().slice(0, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `calendars/${CALENDAR_ID}/galleryItems/${item.id}`
+    );
+  }
+}
+
+export async function deleteGalleryItem(itemId: string): Promise<void> {
+  const ref = doc(db, 'calendars', CALENDAR_ID, 'galleryItems', itemId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `calendars/${CALENDAR_ID}/galleryItems/${itemId}`
+    );
   }
 }
 
@@ -213,6 +385,53 @@ export async function saveCalendarDoor(
       OperationType.WRITE,
       `calendars/${CALENDAR_ID}/doors/${doorId}`
     );
+  }
+}
+
+export async function backfillDoorFeedbackImages(params: {
+  config: CalendarConfig;
+  doors: CalendarDoor[];
+}): Promise<void> {
+  const { config, doors } = params;
+  const needsConfigBackfill =
+    config.defaultCorrectImage === undefined || config.defaultWrongImage === undefined;
+  const doorsNeedingBackfill = doors.filter(
+    (d) => d.correctImage === undefined || d.wrongImage === undefined
+  );
+
+  if (!needsConfigBackfill && doorsNeedingBackfill.length === 0) return;
+
+  try {
+    const batch = writeBatch(db);
+    if (needsConfigBackfill) {
+      batch.update(doc(db, 'calendars', CALENDAR_ID), {
+        ...(!config.defaultCorrectImage
+          ? { defaultCorrectImage: DEFAULT_RIGTIG_IMG }
+          : {}),
+        ...(config.defaultWrongImage === undefined
+          ? { defaultWrongImage: DEFAULT_FORKERT_IMG }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const door of doorsNeedingBackfill) {
+      const doorRef = doc(db, 'calendars', CALENDAR_ID, 'doors', doorIdFromDay(door.day));
+      const patch: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (door.correctImage === undefined || (door.wrongImage === undefined && !door.correctImage)) {
+        patch.correctImage = DEFAULT_RIGTIG_IMG;
+      }
+      if (door.wrongImage === undefined) {
+        patch.wrongImage = DEFAULT_FORKERT_IMG;
+      }
+      batch.update(doorRef, patch);
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `calendars/${CALENDAR_ID}/doors`);
   }
 }
 
@@ -341,6 +560,8 @@ export async function importBackupPlan(
         heroImage: sanitizeImageValue(plan.config.heroImage),
         defaultGiftImage: sanitizeImageValue(plan.config.defaultGiftImage),
         defaultRavenImage: sanitizeImageValue(plan.config.defaultRavenImage),
+        defaultCorrectImage: sanitizeImageValue(plan.config.defaultCorrectImage),
+        defaultWrongImage: sanitizeImageValue(plan.config.defaultWrongImage),
         dailyLockMode: plan.config.dailyLockMode === 'catch_up' ? 'catch_up' : 'strict_daily',
         allowedEmails,
         updatedAt: serverTimestamp(),
@@ -356,6 +577,8 @@ export async function importBackupPlan(
         heroImage: sanitizeImageValue(plan.config.heroImage),
         defaultGiftImage: sanitizeImageValue(plan.config.defaultGiftImage),
         defaultRavenImage: sanitizeImageValue(plan.config.defaultRavenImage),
+        defaultCorrectImage: sanitizeImageValue(plan.config.defaultCorrectImage),
+        defaultWrongImage: sanitizeImageValue(plan.config.defaultWrongImage),
         dailyLockMode: plan.config.dailyLockMode === 'catch_up' ? 'catch_up' : 'strict_daily',
         ownerUid,
         ownerEmail,

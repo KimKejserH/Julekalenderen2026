@@ -1,5 +1,8 @@
 import type { CalendarConfig, CalendarDoor } from '../types/calendar';
 
+export const DEFAULT_RIGTIG_IMG = '/assets/aistudio/rigtig_8cf60b45.jpg';
+export const DEFAULT_FORKERT_IMG = '/assets/aistudio/forkert_49f6b076.jpg';
+
 export const DEFAULT_CONFIG_BASE: Omit<
   CalendarConfig,
   'ownerUid' | 'ownerEmail' | 'allowedEmails' | 'createdAt' | 'updatedAt'
@@ -9,12 +12,14 @@ export const DEFAULT_CONFIG_BASE: Omit<
     'Hej med jer! Jeg hedder Rudolfus, og jeg er flyttet ind hos jer her i december. Jeg har hørt, at mor fortjener lidt ekstra forkælelse og nogle gaver i den travle juletid.\n\nJeg er jo en drillenisse, så jeg har gemt alle mors gaver rundt omkring i huset. Hver dag får I en lille opgave. Når I har løst den, får I et hint, der hjælper jer med at finde dagens gave.\n\nKan mor, far og Raven mon klare nissens opgaver og finde alle gaverne inden jul? 🎄',
   recipientName: 'Mette Mi',
   helperName: 'Raven',
+  defaultCorrectImage: DEFAULT_RIGTIG_IMG,
+  defaultWrongImage: DEFAULT_FORKERT_IMG,
   dailyLockMode: 'strict_daily',
 };
 
 type DoorTemplate = Omit<CalendarDoor, 'ownerUid' | 'allowedEmails' | 'updatedAt'>;
 
-export const DEFAULT_DOOR_TEMPLATES: DoorTemplate[] = [
+const BASE_DOOR_TEMPLATES: DoorTemplate[] = [
   {
     day: 1,
     title: 'Nissens julebudget',
@@ -409,3 +414,9 @@ export const DEFAULT_DOOR_TEMPLATES: DoorTemplate[] = [
     giftNote: 'Glædelig jul, elskede Mette Mi! Tak for alle de dejlige minder med dig og Raven.',
   },
 ];
+
+export const DEFAULT_DOOR_TEMPLATES: DoorTemplate[] = BASE_DOOR_TEMPLATES.map((door) => ({
+  ...door,
+  correctImage: door.correctImage ?? DEFAULT_RIGTIG_IMG,
+  wrongImage: door.wrongImage ?? DEFAULT_FORKERT_IMG,
+}));

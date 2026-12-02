@@ -217,6 +217,9 @@ export function sanitizeDoorPayload(
     giftNote: door.giftNote.trim().slice(0, 600),
     taskImage: sanitizeImg(door.taskImage),
     revealImage: sanitizeImg(door.revealImage),
+    correctImage: sanitizeImg(door.correctImage),
+    wrongImage: sanitizeImg(door.wrongImage),
+    nisseImage: sanitizeImg(door.nisseImage),
     ownerUid: door.ownerUid.slice(0, 128),
     allowedEmails: door.allowedEmails
       .map((e) => e.trim().toLowerCase().slice(0, 128))

@@ -41,6 +41,18 @@
           "maxLength": 160,
           "description": "Subheading instruction next to the 24-door grid."
         },
+        "storyTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Title of the Rudolfus story page."
+        },
+        "storyIntro": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1200,
+          "description": "Optional intro paragraph on the Rudolfus story page."
+        },
         "heroImage": {
           "type": "string",
           "minLength": 0,
@@ -58,6 +70,18 @@
           "minLength": 0,
           "maxLength": 200000,
           "description": "Custom default Raven helper image URL or compressed JPEG data URL."
+        },
+        "defaultCorrectImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown alongside the Rigtigt gættet message."
+        },
+        "defaultWrongImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown alongside the Forkert gæt message."
         },
         "dailyLockMode": {
           "type": "string",
@@ -190,6 +214,24 @@
           "minLength": 0,
           "maxLength": 200000,
           "description": "Optional custom image shown when the hiding spot is unlocked."
+        },
+        "correctImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown alongside the Rigtigt gættet message when solved."
+        },
+        "wrongImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown alongside the wrong-guess message."
+        },
+        "nisseImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional custom image shown inside Drillenissens hilsen card."
         },
         "ownerUid": {
           "type": "string",
@@ -340,6 +382,113 @@
         }
       },
       "required": ["title", "subtitle", "heroImage", "updatedAt"]
+    },
+    "StoryBlock": {
+      "title": "StoryBlock",
+      "description": "A section of the Rudolfus Christmas story containing optional image, heading, and story text.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "description": "Zero-based display order of the story section."
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional heading for this story section."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000,
+          "description": "Story paragraph text."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Optional image URL or compressed JPEG data URL."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized owner UID for secure list queries."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "Denormalized allowed emails for secure list queries (max 10)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "order",
+        "heading",
+        "text",
+        "image",
+        "ownerUid",
+        "allowedEmails",
+        "updatedAt"
+      ]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "An uploaded photo in the Galleri page with optional caption and display order.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "description": "Zero-based display order of the gallery photo."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200000,
+          "description": "Image URL or compressed JPEG data URL."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional short photo caption shown in the slideshow."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized owner UID for secure list queries."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "Denormalized allowed emails for secure list queries (max 10)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "order",
+        "image",
+        "caption",
+        "ownerUid",
+        "allowedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -354,6 +503,14 @@
     "/calendars/{calendarId}/progress/{doorId}": {
       "schema": { "$ref": "#/entities/DoorProgress" },
       "description": "Solved state and Raven helper flags per day."
+    },
+    "/calendars/{calendarId}/storyBlocks/{blockId}": {
+      "schema": { "$ref": "#/entities/StoryBlock" },
+      "description": "Editable illustrated story sections for Historien om Rudolfus."
+    },
+    "/calendars/{calendarId}/galleryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Uploaded photos for the standalone Galleri mesh and slideshow."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

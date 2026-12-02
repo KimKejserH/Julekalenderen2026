@@ -69,6 +69,8 @@ export function PlanView({
         heroImage: config.heroImage ?? '',
         defaultGiftImage: config.defaultGiftImage ?? '',
         defaultRavenImage: config.defaultRavenImage ?? '',
+        defaultCorrectImage: config.defaultCorrectImage ?? '',
+        defaultWrongImage: config.defaultWrongImage ?? '',
         dailyLockMode: config.dailyLockMode,
         allowedEmails: config.allowedEmails,
       },

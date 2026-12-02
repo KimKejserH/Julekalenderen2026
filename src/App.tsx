@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import {
+  BookOpen,
   Calendar,
   Check,
   ClipboardList,
   Edit3,
-  Gift,
+  Images,
   KeyRound,
   Lock,
   LogOut,
@@ -20,7 +21,9 @@ import type {
   CalendarConfig,
   CalendarDoor,
   DoorProgress,
+  GalleryItem,
   PublicFrontpage,
+  StoryBlock,
 } from './types/calendar';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -31,6 +34,7 @@ import {
   getEffectiveDateKey,
 } from './utils/dateLock';
 import {
+  backfillDoorFeedbackImages,
   initializeDefaultCalendar,
   markDoorSolved,
   saveCalendarConfig,
@@ -42,6 +46,8 @@ import { AdminCodeModal } from './components/AdminCodeModal';
 import { AdminDrawer, type AdminTab } from './components/AdminDrawer';
 import { PlanView } from './components/PlanView';
 import { Snowfall } from './components/Snowfall';
+import { StoryView } from './components/StoryView';
+import { GalleryView } from './components/GalleryView';
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
@@ -91,19 +97,29 @@ export default function App() {
   const [initError, setInitError] = useState<string | null>(null);
   const hasAttemptedInitRef = React.useRef(false);
   const hasSyncedDec1Ref = React.useRef(false);
+  const hasSyncedFeedbackImgsRef = React.useRef(false);
   const [doors, setDoors] = useState<CalendarDoor[]>([]);
+  const [storyBlocks, setStoryBlocks] = useState<StoryBlock[]>([]);
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [progressMap, setProgressMap] = useState<Record<number, DoorProgress>>({});
   const [accessDenied, setAccessDenied] = useState(false);
 
-  const [route, setRoute] = useState<'calendar' | 'plan'>(() =>
-    window.location.pathname === '/plan' ? 'plan' : 'calendar'
-  );
+  const [route, setRoute] = useState<'calendar' | 'plan' | 'story' | 'gallery'>(() => {
+    if (window.location.pathname === '/plan') return 'plan';
+    if (window.location.pathname === '/historie') return 'story';
+    if (window.location.pathname === '/galleri') return 'gallery';
+    return 'calendar';
+  });
   const [activeDoorDay, setActiveDoorDay] = useState<number | null>(null);
 
   // Admin & Test state
   const [adminCodeModalOpen, setAdminCodeModalOpen] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
+  const [pendingStoryEditAfterUnlock, setPendingStoryEditAfterUnlock] = useState(false);
+  const [autoOpenStoryEditor, setAutoOpenStoryEditor] = useState(false);
+  const [pendingGalleryManageAfterUnlock, setPendingGalleryManageAfterUnlock] = useState(false);
+  const [autoOpenGalleryUploader, setAutoOpenGalleryUploader] = useState(false);
   const [adminEditDay, setAdminEditDay] = useState<number>(1);
   const [adminTab, setAdminTab] = useState<AdminTab>('doors');
   const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
@@ -171,17 +187,32 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
-  // Sync browser back/forward navigation for / and /plan
+  // Sync browser back/forward navigation for /, /historie, /galleri and /plan
   useEffect(() => {
     const onPopState = () => {
-      setRoute(window.location.pathname === '/plan' ? 'plan' : 'calendar');
+      if (window.location.pathname === '/plan') {
+        setRoute('plan');
+      } else if (window.location.pathname === '/historie') {
+        setRoute('story');
+      } else if (window.location.pathname === '/galleri') {
+        setRoute('gallery');
+      } else {
+        setRoute('calendar');
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigateTo = (target: 'calendar' | 'plan') => {
-    const targetPath = target === 'plan' ? '/plan' : '/';
+  const navigateTo = (target: 'calendar' | 'plan' | 'story' | 'gallery') => {
+    const targetPath =
+      target === 'plan'
+        ? '/plan'
+        : target === 'story'
+          ? '/historie'
+          : target === 'gallery'
+            ? '/galleri'
+            : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -201,10 +232,16 @@ export default function App() {
       if (!nextUser) {
         setConfig(null);
         setDoors([]);
+        setStoryBlocks([]);
+        setGalleryItems([]);
         setProgressMap({});
         setConfigMissing(false);
         setIsAdminUnlocked(false);
         setAdminDrawerOpen(false);
+        setPendingStoryEditAfterUnlock(false);
+        setAutoOpenStoryEditor(false);
+        setPendingGalleryManageAfterUnlock(false);
+        setAutoOpenGalleryUploader(false);
         setSimulatedDay(null);
       }
     });
@@ -264,11 +301,22 @@ export default function App() {
     return () => unsubConfig();
   }, [authReady, user]);
 
+  const copenhagenToday = useMemo(
+    () => getCopenhagenDateParts(new Date(danishClockTick)),
+    [danishClockTick]
+  );
+
+  const isGalleryDateUnlocked =
+    copenhagenToday.year > 2026 ||
+    (copenhagenToday.year === 2026 && copenhagenToday.month === 12 && copenhagenToday.day >= 20);
+  const isGalleryLocked = !isAdminUnlocked && !isGalleryDateUnlocked;
+
   useEffect(() => {
     if (!authReady || !user || !config) return;
     const userEmail = (user.email ?? '').toLowerCase();
     const doorsPath = `calendars/${CALENDAR_ID}/doors`;
     const progressPath = `calendars/${CALENDAR_ID}/progress`;
+    const storyPath = `calendars/${CALENDAR_ID}/storyBlocks`;
 
     const doorsQuery = query(
       collection(db, 'calendars', CALENDAR_ID, 'doors'),
@@ -277,6 +325,11 @@ export default function App() {
 
     const progressQuery = query(
       collection(db, 'calendars', CALENDAR_ID, 'progress'),
+      where('allowedEmails', 'array-contains', userEmail)
+    );
+
+    const storyQuery = query(
+      collection(db, 'calendars', CALENDAR_ID, 'storyBlocks'),
       where('allowedEmails', 'array-contains', userEmail)
     );
 
@@ -308,11 +361,54 @@ export default function App() {
       }
     );
 
+    const unsubStory = onSnapshot(
+      storyQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<StoryBlock, 'id'>), id: d.id }))
+          .sort((a, b) => a.order - b.order);
+        setStoryBlocks(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, storyPath);
+      }
+    );
+
     return () => {
       unsubDoors();
       unsubProgress();
+      unsubStory();
     };
   }, [authReady, user, config]);
+
+  // Separate gallery listener: only fetch gallery items when Nisseværksted is unlocked or from Dec 20 onward
+  useEffect(() => {
+    if (!authReady || !user || !config || isGalleryLocked) {
+      setGalleryItems([]);
+      return;
+    }
+    const userEmail = (user.email ?? '').toLowerCase();
+    const galleryPath = `calendars/${CALENDAR_ID}/galleryItems`;
+    const galleryQuery = query(
+      collection(db, 'calendars', CALENDAR_ID, 'galleryItems'),
+      where('allowedEmails', 'array-contains', userEmail)
+    );
+
+    const unsubGallery = onSnapshot(
+      galleryQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<GalleryItem, 'id'>), id: d.id }))
+          .sort((a, b) => a.order - b.order);
+        setGalleryItems(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, galleryPath);
+      }
+    );
+
+    return () => unsubGallery();
+  }, [authReady, user, config, isGalleryLocked]);
 
   // Keep browser cache & publicFrontpages/jul2026 in sync with authenticated config
   useEffect(() => {
@@ -385,6 +481,22 @@ export default function App() {
     })();
   }, [authReady, user, config]);
 
+  // One-time backfill of rigtig/forkert images only on doors/config where fields are undefined
+  useEffect(() => {
+    if (!authReady || !user || !config || doors.length === 0 || hasSyncedFeedbackImgsRef.current) {
+      return;
+    }
+    const isOwner =
+      user.uid === config.ownerUid ||
+      (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+    if (!isOwner) return;
+
+    hasSyncedFeedbackImgsRef.current = true;
+    void backfillDoorFeedbackImages({ config, doors }).catch(() => {
+      // Ignore non-fatal background sync error
+    });
+  }, [authReady, user, config, doors]);
+
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
@@ -430,11 +542,6 @@ export default function App() {
     }));
   }, [doors, config, user]);
 
-  const copenhagenToday = useMemo(
-    () => getCopenhagenDateParts(new Date(danishClockTick)),
-    [danishClockTick]
-  );
-
   const currentVisibleDoorDay = useMemo(
     () => getCurrentVisibleDoorDay(new Date(danishClockTick)),
     [danishClockTick]
@@ -469,26 +576,16 @@ export default function App() {
     return effectiveDoors.filter((d) => d.day === currentVisibleDoorDay);
   }, [effectiveDoors, isAdminUnlocked, currentVisibleDoorDay]);
 
-  const solvedCount = useMemo(
-    () => Object.values(effectiveProgressMap).filter((p) => p.solved).length,
-    [effectiveProgressMap]
-  );
-
-  const todayAvailableDay = useMemo(() => {
-    if (!isAdminUnlocked) {
-      return availabilities[currentVisibleDoorDay]?.status === 'available'
-        ? currentVisibleDoorDay
-        : null;
-    }
-    for (let day = 1; day <= 24; day++) {
-      if (availabilities[day]?.status === 'available') return day;
-    }
-    return null;
-  }, [availabilities, isAdminUnlocked, currentVisibleDoorDay]);
-
   const activeDoor = useMemo(
     () => effectiveDoors.find((d) => d.day === activeDoorDay) ?? null,
     [effectiveDoors, activeDoorDay]
+  );
+
+  const isOwnerOrAdmin = Boolean(
+    user &&
+      config &&
+      (user.uid === config.ownerUid ||
+        (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL)
   );
 
   // Loading state
@@ -720,6 +817,46 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={() => navigateTo('story')}
+                  className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                    route === 'story'
+                      ? 'bg-[#143326] text-[#FFFDF9]'
+                      : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
+                  }`}
+                >
+                  <BookOpen className="w-5 h-5 shrink-0" />
+                  <span>Historien om Rudolfus</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('gallery')}
+                  className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    route === 'gallery'
+                      ? 'bg-[#143326] text-[#FFFDF9]'
+                      : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Images className="w-5 h-5 shrink-0" />
+                    <span className="truncate">Galleri</span>
+                  </span>
+                  {isGalleryLocked && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md shrink-0 ${
+                        route === 'gallery'
+                          ? 'bg-white/15 text-[#FFFDF9]'
+                          : 'bg-[#E2E8F0] text-[#475569]'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>20. dec</span>
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => navigateTo('plan')}
                   className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
                     route === 'plan'
@@ -850,6 +987,35 @@ export default function App() {
               }}
               onBackToCalendar={() => navigateTo('calendar')}
             />
+          ) : route === 'story' ? (
+            <StoryView
+              config={config}
+              storyBlocks={storyBlocks}
+              isAdminUnlocked={isAdminUnlocked}
+              isOwnerOrAdmin={isOwnerOrAdmin}
+              autoOpenEditor={autoOpenStoryEditor}
+              onAutoOpenConsumed={() => setAutoOpenStoryEditor(false)}
+              onRequestAdminUnlockForStory={() => {
+                setPendingStoryEditAfterUnlock(true);
+                setAdminCodeModalOpen(true);
+              }}
+              onBackToCalendar={() => navigateTo('calendar')}
+            />
+          ) : route === 'gallery' ? (
+            <GalleryView
+              config={config}
+              galleryItems={isGalleryLocked ? [] : galleryItems}
+              isLocked={isGalleryLocked}
+              isAdminUnlocked={isAdminUnlocked}
+              isOwnerOrAdmin={isOwnerOrAdmin}
+              autoOpenUploader={autoOpenGalleryUploader}
+              onAutoOpenConsumed={() => setAutoOpenGalleryUploader(false)}
+              onRequestAdminUnlockForGallery={() => {
+                setPendingGalleryManageAfterUnlock(true);
+                setAdminCodeModalOpen(true);
+              }}
+              onBackToCalendar={() => navigateTo('calendar')}
+            />
           ) : (() => {
             const heroSection = (
               <motion.section
@@ -886,24 +1052,14 @@ export default function App() {
                   </div>
 
                   <div className="space-y-2.5">
-                    {todayAvailableDay ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveDoorDay(todayAvailableDay)}
-                        className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
-                      >
-                        <Gift className="w-5 h-5 shrink-0" />
-                        <span>Åbn låge {todayAvailableDay} i dag</span>
-                      </button>
-                    ) : (
-                      <div className="bg-[#FDF4DC] border border-[#F2C964] rounded-xl px-4 py-3 text-sm font-medium leading-relaxed text-[#6E4912]">
-                        {solvedCount === 24
-                          ? 'Alle 24 gaver er fundet! Glædelig jul, Mette Mi og Raven.'
-                          : copenhagenToday.month === 11
-                            ? 'Drillenissen gør de første pakker klar til 1. december.'
-                            : 'I har allerede klaret dagens låge — næste låge åbner i morgen.'}
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('story')}
+                      className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                    >
+                      <BookOpen className="w-5 h-5 shrink-0" />
+                      <span>Hør historien om Rudolfus</span>
+                    </button>
 
                     {isAdminUnlocked && (
                       <button
@@ -1153,6 +1309,8 @@ export default function App() {
           recipientName={config.recipientName}
           helperName={config.helperName}
           defaultGiftImage={config.defaultGiftImage}
+          defaultCorrectImage={config.defaultCorrectImage}
+          defaultWrongImage={config.defaultWrongImage}
           isAdminUnlocked={isAdminUnlocked}
           onEditDoor={(day) => {
             setAdminEditDay(day);
@@ -1198,13 +1356,25 @@ export default function App() {
         {/* Admin Code Modal ("Jul2026") */}
         <AdminCodeModal
           open={adminCodeModalOpen}
-          onClose={() => setAdminCodeModalOpen(false)}
+          onClose={() => {
+            setPendingStoryEditAfterUnlock(false);
+            setPendingGalleryManageAfterUnlock(false);
+            setAdminCodeModalOpen(false);
+          }}
           onUnlock={() => {
             setIsAdminUnlocked(true);
             setSimulatedDay(99);
             setTestProgressMap({});
             setAdminCodeModalOpen(false);
-            setAdminDrawerOpen(true);
+            if (pendingStoryEditAfterUnlock) {
+              setPendingStoryEditAfterUnlock(false);
+              setAutoOpenStoryEditor(true);
+            } else if (pendingGalleryManageAfterUnlock) {
+              setPendingGalleryManageAfterUnlock(false);
+              setAutoOpenGalleryUploader(true);
+            } else {
+              setAdminDrawerOpen(true);
+            }
           }}
         />
 

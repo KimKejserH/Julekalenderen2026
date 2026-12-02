@@ -28,10 +28,11 @@ import {
   scrambleLettersDeterministically,
   scrambleWordsDeterministically,
 } from '../utils/dateLock';
+import { DEFAULT_FORKERT_IMG, DEFAULT_RIGTIG_IMG } from '../data/defaultDoors';
 import { ImageFieldEditor } from './ImageFieldEditor';
 
 const DEFAULT_HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
-const DEFAULT_GIFT_IMG = '/assets/aistudio/rigtig_8cf60b45.jpg';
+const DEFAULT_GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
 const DEFAULT_RAVEN_IMG = '/src/assets/images/raven_helper_nisse_1795881069748.jpg';
 
 export type AdminTab = 'doors' | 'content' | 'settings';
@@ -79,6 +80,9 @@ export function AdminDrawer({
   const [giftNote, setGiftNote] = useState('');
   const [taskImage, setTaskImage] = useState('');
   const [revealImage, setRevealImage] = useState('');
+  const [correctImage, setCorrectImage] = useState(DEFAULT_RIGTIG_IMG);
+  const [wrongImage, setWrongImage] = useState(DEFAULT_FORKERT_IMG);
+  const [nisseImage, setNisseImage] = useState('');
 
   // Global content & images form state
   const [cfgTitle, setCfgTitle] = useState(config.title);
@@ -97,6 +101,12 @@ export function AdminDrawer({
   );
   const [cfgDefaultRavenImage, setCfgDefaultRavenImage] = useState(
     config.defaultRavenImage ?? ''
+  );
+  const [cfgDefaultCorrectImage, setCfgDefaultCorrectImage] = useState(
+    config.defaultCorrectImage ?? DEFAULT_RIGTIG_IMG
+  );
+  const [cfgDefaultWrongImage, setCfgDefaultWrongImage] = useState(
+    config.defaultWrongImage ?? DEFAULT_FORKERT_IMG
   );
 
   // Settings & access state
@@ -161,6 +171,8 @@ export function AdminDrawer({
       setCfgHeroImage(config.heroImage ?? '');
       setCfgDefaultGiftImage(config.defaultGiftImage ?? '');
       setCfgDefaultRavenImage(config.defaultRavenImage ?? '');
+      setCfgDefaultCorrectImage(config.defaultCorrectImage ?? DEFAULT_RIGTIG_IMG);
+      setCfgDefaultWrongImage(config.defaultWrongImage ?? DEFAULT_FORKERT_IMG);
       if (justOpened) setIsConfigDirty(false);
     }
 
@@ -195,6 +207,9 @@ export function AdminDrawer({
     setGiftNote(found.giftNote);
     setTaskImage(found.taskImage ?? '');
     setRevealImage(found.revealImage ?? '');
+    setCorrectImage(found.correctImage ?? DEFAULT_RIGTIG_IMG);
+    setWrongImage(found.wrongImage ?? DEFAULT_FORKERT_IMG);
+    setNisseImage(found.nisseImage ?? '');
     setIsDoorDirty(false);
 
     if (switchedDay) {
@@ -247,6 +262,9 @@ export function AdminDrawer({
         giftNote,
         taskImage,
         revealImage,
+        correctImage,
+        wrongImage,
+        nisseImage,
         ownerUid: current.ownerUid,
         allowedEmails: config.allowedEmails,
       });
@@ -275,6 +293,8 @@ export function AdminDrawer({
         heroImage: cfgHeroImage,
         defaultGiftImage: cfgDefaultGiftImage,
         defaultRavenImage: cfgDefaultRavenImage,
+        defaultCorrectImage: cfgDefaultCorrectImage,
+        defaultWrongImage: cfgDefaultWrongImage,
       });
       setIsConfigDirty(false);
       setSaveNotice('Forsidetekster og billeder er gemt i databasen!');
@@ -640,6 +660,18 @@ export function AdminDrawer({
                 />
               </div>
 
+              <ImageFieldEditor
+                label={`Billede til Drillenissens hilsen på låge ${selectedDay} (valgfrit)`}
+                helperText="Vises sammen med Drillenissens hilsen øverst på lågen. Hvis feltet er tomt, vises hilsenen uden billede."
+                value={nisseImage}
+                onChange={(val) => {
+                  setNisseImage(val);
+                  setIsDoorDirty(true);
+                  setSaveNotice(null);
+                  setSaveError(null);
+                }}
+              />
+
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-sm font-medium text-[#574942]">
@@ -962,6 +994,30 @@ export function AdminDrawer({
                 </div>
 
                 <ImageFieldEditor
+                  label={`Billede til "Rigtigt gættet!"-kassen til låge ${selectedDay} (valgfrit)`}
+                  helperText='Vises sammen med teksten “Jaa! I gættede det! Hvor er I gode. Her er ledetråden.” Tryk på Nulstil for at vise kassen uden billede.'
+                  value={correctImage}
+                  onChange={(val) => {
+                    setCorrectImage(val);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
+                />
+
+                <ImageFieldEditor
+                  label={`Billede til "Forkert gæt!"-kassen til låge ${selectedDay} (valgfrit)`}
+                  helperText='Vises sammen med “Nej nej nej, det er ikke rigtigt gættet! Skal I bruge et hint?” Tryk på Nulstil for at vise kassen uden billede.'
+                  value={wrongImage}
+                  onChange={(val) => {
+                    setWrongImage(val);
+                    setIsDoorDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
+                />
+
+                <ImageFieldEditor
                   label={`Eget gave- eller gemmestedsbillede til låge ${selectedDay} (valgfrit)`}
                   helperText="Erstatter standard gavebilledet, når dagens opgave er løst."
                   value={revealImage}
@@ -1140,6 +1196,30 @@ export function AdminDrawer({
                   fallbackPreviewSrc={DEFAULT_GIFT_IMG}
                   onChange={(val) => {
                     setCfgDefaultGiftImage(val);
+                    setIsConfigDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
+                />
+
+                <ImageFieldEditor
+                  label='Standard-billede til "Rigtigt gættet!"-kassen (valgfrit)'
+                  helperText='Vises sammen med “Jaa! I gættede det! Hvor er I gode. Her er ledetråden.” Tryk på Nulstil for at vise uden billede.'
+                  value={cfgDefaultCorrectImage}
+                  onChange={(val) => {
+                    setCfgDefaultCorrectImage(val);
+                    setIsConfigDirty(true);
+                    setSaveNotice(null);
+                    setSaveError(null);
+                  }}
+                />
+
+                <ImageFieldEditor
+                  label='Standard-billede til "Forkert gæt!"-kassen (valgfrit)'
+                  helperText='Vises sammen med “Nej nej nej, det er ikke rigtigt gættet! Skal I bruge et hint?” Tryk på Nulstil for at vise uden billede.'
+                  value={cfgDefaultWrongImage}
+                  onChange={(val) => {
+                    setCfgDefaultWrongImage(val);
                     setIsConfigDirty(true);
                     setSaveNotice(null);
                     setSaveError(null);

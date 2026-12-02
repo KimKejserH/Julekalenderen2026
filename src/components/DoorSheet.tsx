@@ -26,6 +26,8 @@ interface DoorSheetProps {
   recipientName: string;
   helperName: string;
   defaultGiftImage?: string;
+  defaultCorrectImage?: string;
+  defaultWrongImage?: string;
   isAdminUnlocked?: boolean;
   onEditDoor?: (day: number) => void;
   onResetTestDoor?: (day: number) => void;
@@ -35,6 +37,7 @@ interface DoorSheetProps {
 
 const RIGTIG_IMG = '/assets/aistudio/rigtig_8cf60b45.jpg';
 const FORKERT_IMG = '/assets/aistudio/forkert_49f6b076.jpg';
+const GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
 
 const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   riddle: 'Nisse-gåde',
@@ -53,6 +56,9 @@ export function DoorSheet({
   progress,
   recipientName,
   helperName,
+  defaultGiftImage,
+  defaultCorrectImage,
+  defaultWrongImage,
   isAdminUnlocked = false,
   onEditDoor,
   onResetTestDoor,
@@ -67,8 +73,10 @@ export function DoorSheet({
   const [showExactSpot, setShowExactSpot] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [giftImgError, setGiftImgError] = useState(false);
+  const [correctImgError, setCorrectImgError] = useState(false);
   const [wrongImgError, setWrongImgError] = useState(false);
   const [taskImgError, setTaskImgError] = useState(false);
+  const [nisseImgError, setNisseImgError] = useState(false);
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -80,9 +88,20 @@ export function DoorSheet({
     setShowExactSpot(false);
     setSubmitting(false);
     setGiftImgError(false);
+    setCorrectImgError(false);
     setWrongImgError(false);
     setTaskImgError(false);
-  }, [door?.day, door?.revealImage, door?.taskImage]);
+    setNisseImgError(false);
+  }, [
+    door?.day,
+    door?.revealImage,
+    door?.taskImage,
+    door?.correctImage,
+    door?.wrongImage,
+    door?.nisseImage,
+    defaultCorrectImage,
+    defaultWrongImage,
+  ]);
 
   useEffect(() => {
     if (!door) return;
@@ -96,7 +115,21 @@ export function DoorSheet({
   if (!door || !availability) return null;
 
   const isSolved = Boolean(progress?.solved);
-  const effectiveRightImg = door.revealImage || RIGTIG_IMG;
+  const effectiveRightImg = door.revealImage || defaultGiftImage || GIFT_IMG;
+  const effectiveCorrectImg = (
+    door.correctImage !== undefined
+      ? door.correctImage
+      : defaultCorrectImage !== undefined
+        ? defaultCorrectImage
+        : RIGTIG_IMG
+  ).trim();
+  const effectiveWrongImg = (
+    door.wrongImage !== undefined
+      ? door.wrongImage
+      : defaultWrongImage !== undefined
+        ? defaultWrongImage
+        : FORKERT_IMG
+  ).trim();
 
   const scrollSheetToTop = () => {
     try {
@@ -295,20 +328,31 @@ export function DoorSheet({
             <>
               {/* Top contextual nisse response: Celebratory on solved, playful wrong-guess card on error, or initial greeting */}
               {isSolved ? (
-                <div className="bg-[#143326]/8 border border-[#143326]/25 rounded-2xl p-5 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#143326]">
-                    <Check className="w-4 h-4 shrink-0 text-[#143326]" />
-                    <span>Rigtigt gættet!</span>
+                <div className="overflow-hidden rounded-2xl border border-[#143326]/25 bg-[#143326]/8">
+                  {effectiveCorrectImg && !correctImgError && (
+                    <img
+                      src={effectiveCorrectImg}
+                      alt="Rigtigt gættet!"
+                      referrerPolicy="no-referrer"
+                      onError={() => setCorrectImgError(true)}
+                      className="w-full aspect-[4/3] max-h-[280px] landscape-sheet-media object-cover"
+                    />
+                  )}
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#143326]">
+                      <Check className="w-4 h-4 shrink-0 text-[#143326]" />
+                      <span>Rigtigt gættet!</span>
+                    </div>
+                    <p className="text-[17px] sm:text-lg font-medium leading-relaxed text-[#143326]">
+                      “Jaa! I gættede det! Hvor er I gode. Her er ledetråden.”
+                    </p>
                   </div>
-                  <p className="text-[17px] sm:text-lg font-medium leading-relaxed text-[#143326]">
-                    “Jaa! I gættede det! Hvor er I gode. Her er ledetråden.”
-                  </p>
                 </div>
               ) : hasWrongGuess ? (
                 <div className="overflow-hidden rounded-2xl border border-[#A61C24]/35 bg-[#A61C24]/5">
-                  {!wrongImgError && (
+                  {effectiveWrongImg && !wrongImgError && (
                     <img
-                      src={FORKERT_IMG}
+                      src={effectiveWrongImg}
                       alt="Drillenissen ryster på hovedet med tommelfingeren nedad"
                       referrerPolicy="no-referrer"
                       onError={() => setWrongImgError(true)}
@@ -326,14 +370,25 @@ export function DoorSheet({
                   </div>
                 </div>
               ) : (
-                <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-5 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
-                    <JulehjerteMark className="w-4 h-4 shrink-0" />
-                    <span>Besked fra Drillenissen til {recipientName}</span>
+                <div className="overflow-hidden rounded-2xl border border-[#E4D9C8] bg-[#F8F4EC]">
+                  {door.nisseImage && !nisseImgError && (
+                    <img
+                      src={door.nisseImage}
+                      alt={`Billede til Drillenissens hilsen til ${recipientName}`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setNisseImgError(true)}
+                      className="w-full h-auto block"
+                    />
+                  )}
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
+                      <JulehjerteMark className="w-4 h-4 shrink-0" />
+                      <span>Besked fra Drillenissen til {recipientName}</span>
+                    </div>
+                    <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17]">
+                      “{door.nisseMessage}”
+                    </p>
                   </div>
-                  <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17]">
-                    “{door.nisseMessage}”
-                  </p>
                 </div>
               )}
 
@@ -344,10 +399,10 @@ export function DoorSheet({
                     {!giftImgError ? (
                       <img
                         src={effectiveRightImg}
-                        alt="Drillenissen giver tommelfinger op — rigtigt gættet!"
+                        alt="Dagens gave og ledetråd"
                         referrerPolicy="no-referrer"
                         onError={() => setGiftImgError(true)}
-                        className="w-full aspect-[4/3] max-h-[300px] landscape-sheet-media object-cover"
+                        className="w-full h-auto block"
                       />
                     ) : (
                       <div className="w-full h-36 bg-[#143326] flex items-center justify-center text-[#FFFDF9] gap-3">

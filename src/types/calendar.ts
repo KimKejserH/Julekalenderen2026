@@ -17,12 +17,38 @@ export interface CalendarConfig {
   helperName: string;
   doorsHeading?: string;
   doorsSubheading?: string;
+  storyTitle?: string;
+  storyIntro?: string;
   heroImage?: string;
   defaultGiftImage?: string;
   defaultRavenImage?: string;
+  defaultCorrectImage?: string;
+  defaultWrongImage?: string;
   dailyLockMode: DailyLockMode;
   ownerUid: string;
   ownerEmail: string;
+  allowedEmails: string[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StoryBlock {
+  id: string;
+  order: number;
+  heading: string;
+  text: string;
+  image: string;
+  ownerUid: string;
+  allowedEmails: string[];
+  updatedAt?: unknown;
+}
+
+export interface GalleryItem {
+  id: string;
+  order: number;
+  image: string;
+  caption: string;
+  ownerUid: string;
   allowedEmails: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -51,6 +77,9 @@ export interface CalendarDoor {
   giftNote: string;
   taskImage?: string;
   revealImage?: string;
+  correctImage?: string;
+  wrongImage?: string;
+  nisseImage?: string;
   ownerUid: string;
   allowedEmails: string[];
   updatedAt?: unknown;
