@@ -12,6 +12,8 @@ import {
   Lock,
   LogOut,
   Menu,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
@@ -48,6 +50,22 @@ import { PlanView } from './components/PlanView';
 import { Snowfall } from './components/Snowfall';
 import { StoryView } from './components/StoryView';
 import { GalleryView } from './components/GalleryView';
+import {
+  hasPlayedWelcomeSound,
+  isSoundEnabled,
+  markWelcomeSoundHandled,
+  playChristmasWelcomeSound,
+  playDoorLockedSound,
+  playDoorOpenSound,
+  playSoftSparkleSound,
+  preloadChristmasWelcomeSound,
+  resetWelcomeSoundForSession,
+  setSoundEnabled,
+  startStoryMusic,
+  stopChristmasWelcomeSound,
+  stopStoryMusic,
+  unlockChristmasAudio,
+} from './utils/christmasSounds';
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
@@ -131,11 +149,67 @@ export default function App() {
     readFrontpageCache()
   );
   const [publicFrontpageLoaded, setPublicFrontpageLoaded] = useState(false);
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const lastSyncedPublicSignatureRef = React.useRef<string>('');
 
   useEffect(() => {
     setHeroImgError(false);
   }, [config?.heroImage, publicFrontpage?.heroImage]);
+
+  const isCalendarDoorView = Boolean(
+    authReady && user && config && !accessDenied && route === 'calendar'
+  );
+
+  // Play the festive Christmas intro track once logged into the calendar and viewing the doors (not on the signed-out frontpage)
+  useEffect(() => {
+    if (!isCalendarDoorView || !soundOn || hasPlayedWelcomeSound()) {
+      return;
+    }
+
+    let cancelled = false;
+    let gestureHandler: ((e: Event) => void) | null = null;
+
+    const removeGesture = () => {
+      if (!gestureHandler) return;
+      window.removeEventListener('pointerdown', gestureHandler);
+      window.removeEventListener('keydown', gestureHandler);
+      gestureHandler = null;
+    };
+
+    const tryPlayWelcome = async () => {
+      if (
+        cancelled ||
+        hasPlayedWelcomeSound() ||
+        !isSoundEnabled() ||
+        window.location.pathname === '/historie'
+      ) {
+        return;
+      }
+      const started = await playChristmasWelcomeSound();
+      if (cancelled) return;
+      if (started) {
+        removeGesture();
+      } else if (!gestureHandler) {
+        gestureHandler = (e: Event) => {
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.('[data-sound-toggle="true"]')) {
+            return;
+          }
+          unlockChristmasAudio();
+          void tryPlayWelcome();
+        };
+        window.addEventListener('pointerdown', gestureHandler, { once: true });
+        window.addEventListener('keydown', gestureHandler, { once: true });
+      }
+    };
+
+    void tryPlayWelcome();
+
+    return () => {
+      cancelled = true;
+      removeGesture();
+    };
+  }, [isCalendarDoorView, soundOn]);
 
   // Live public frontpage listener so sign-in page always matches the calendar frontpage
   useEffect(() => {
@@ -191,12 +265,16 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       if (window.location.pathname === '/plan') {
+        stopStoryMusic();
         setRoute('plan');
       } else if (window.location.pathname === '/historie') {
+        markWelcomeSoundHandled();
         setRoute('story');
       } else if (window.location.pathname === '/galleri') {
+        stopStoryMusic();
         setRoute('gallery');
       } else {
+        stopStoryMusic();
         setRoute('calendar');
       }
     };
@@ -218,6 +296,19 @@ export default function App() {
     }
     setRoute(target);
     setMobileMenuOpen(false);
+    if (target === 'story') {
+      markWelcomeSoundHandled();
+      stopChristmasWelcomeSound();
+      if (soundOn) {
+        unlockChristmasAudio();
+        void startStoryMusic();
+      }
+    } else {
+      stopStoryMusic();
+      if (target === 'gallery') {
+        playSoftSparkleSound();
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -230,6 +321,8 @@ export default function App() {
       setInitError(null);
       hasAttemptedInitRef.current = false;
       if (!nextUser) {
+        resetWelcomeSoundForSession();
+        stopStoryMusic();
         setConfig(null);
         setDoors([]);
         setStoryBlocks([]);
@@ -498,6 +591,8 @@ export default function App() {
   }, [authReady, user, config, doors]);
 
   const handleGoogleSignIn = async () => {
+    unlockChristmasAudio();
+    preloadChristmasWelcomeSound();
     setSigningIn(true);
     setAuthError(null);
     try {
@@ -751,20 +846,51 @@ export default function App() {
               <span className="block truncate">{config.title}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label={mobileMenuOpen ? 'Luk menu' : 'Åbn menu'}
-              aria-expanded={mobileMenuOpen}
-              className="shrink-0 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {mobileMenuOpen ? (
-                <X className="w-5 h-5 shrink-0" />
-              ) : (
-                <Menu className="w-5 h-5 shrink-0" />
-              )}
-              <span className="text-sm font-semibold">Menu</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-sound-toggle="true"
+                onClick={() => {
+                  const next = !soundOn;
+                  setSoundEnabled(next);
+                  setSoundOn(next);
+                  if (next) {
+                    unlockChristmasAudio();
+                    markWelcomeSoundHandled();
+                    if (route !== 'story') {
+                      playSoftSparkleSound();
+                    }
+                  } else {
+                    stopChristmasWelcomeSound();
+                    stopStoryMusic();
+                  }
+                }}
+                aria-label={soundOn ? 'Slå julelyde fra' : 'Slå julelyde til'}
+                title={soundOn ? 'Julelyde til (tryk for lydløs)' : 'Julelyde fra (tryk for lyd)'}
+                className="min-h-[42px] min-w-[42px] px-2.5 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center cursor-pointer"
+              >
+                {soundOn ? (
+                  <Volume2 className="w-5 h-5 shrink-0" />
+                ) : (
+                  <VolumeX className="w-5 h-5 shrink-0 opacity-75" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label={mobileMenuOpen ? 'Luk menu' : 'Åbn menu'}
+                aria-expanded={mobileMenuOpen}
+                className="shrink-0 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#F2C964]/85 bg-[#9E1218] text-[#FFFDF9] hover:bg-[#840D12] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {mobileMenuOpen ? (
+                  <X className="w-5 h-5 shrink-0" />
+                ) : (
+                  <Menu className="w-5 h-5 shrink-0" />
+                )}
+                <span className="text-sm font-semibold">Menu</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -993,6 +1119,11 @@ export default function App() {
               storyBlocks={storyBlocks}
               isAdminUnlocked={isAdminUnlocked}
               isOwnerOrAdmin={isOwnerOrAdmin}
+              soundEnabled={soundOn}
+              onEnableSound={() => {
+                setSoundEnabled(true);
+                setSoundOn(true);
+              }}
               autoOpenEditor={autoOpenStoryEditor}
               onAutoOpenConsumed={() => setAutoOpenStoryEditor(false)}
               onRequestAdminUnlockForStory={() => {
@@ -1108,7 +1239,14 @@ export default function App() {
                         <button
                           key={door.day}
                           type="button"
-                          onClick={() => setActiveDoorDay(door.day)}
+                          onClick={() => {
+                            if (availability?.canOpen || isSolved) {
+                              playDoorOpenSound();
+                            } else {
+                              playDoorLockedSound();
+                            }
+                            setActiveDoorDay(door.day);
+                          }}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
                           className={`group relative w-full min-w-0 overflow-hidden min-h-[112px] sm:min-h-[128px] landscape-door-card rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-lg ${
                             isSolved
@@ -1163,7 +1301,14 @@ export default function App() {
                         <button
                           key={door.day}
                           type="button"
-                          onClick={() => setActiveDoorDay(door.day)}
+                          onClick={() => {
+                            if (availability?.canOpen || isSolved) {
+                              playDoorOpenSound();
+                            } else {
+                              playDoorLockedSound();
+                            }
+                            setActiveDoorDay(door.day);
+                          }}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
                           className={`group relative w-full min-w-0 overflow-hidden min-h-[280px] sm:min-h-[320px] rounded-3xl p-6 sm:p-8 grid grid-rows-[1fr_auto_1fr] gap-3 transition-transform duration-150 active:scale-[0.985] cursor-pointer shadow-2xl ${
                             isSolved

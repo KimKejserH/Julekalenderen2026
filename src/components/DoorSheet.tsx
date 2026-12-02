@@ -18,6 +18,15 @@ import {
   scrambleWordsDeterministically,
 } from '../utils/dateLock';
 import { JulehjerteMark } from './DanishDecor';
+import {
+  playCorrectAnswerSound,
+  playSoftSparkleSound,
+  playTileTapSound,
+  playWrongAnswerSound,
+  preloadCorrectAnswerSound,
+  preloadWrongAnswerSound,
+  unlockChristmasAudio,
+} from '../utils/christmasSounds';
 
 interface DoorSheetProps {
   door: CalendarDoor | null;
@@ -92,6 +101,10 @@ export function DoorSheet({
     setWrongImgError(false);
     setTaskImgError(false);
     setNisseImgError(false);
+    if (door?.day && !progress?.solved) {
+      preloadCorrectAnswerSound();
+      preloadWrongAnswerSound();
+    }
   }, [
     door?.day,
     door?.revealImage,
@@ -182,6 +195,7 @@ export function DoorSheet({
   const handleAttemptSolve = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (submitting || isSolved) return;
+    unlockChristmasAudio();
 
     if (isTextTask) {
       const cleanGuess = normalizeAnswer(riddleInput);
@@ -204,6 +218,7 @@ export function DoorSheet({
         setHasWrongGuess(true);
         setWrongImgError(false);
         setFeedback('Nej nej nej, det er ikke rigtigt gættet! Prøv igen eller brug et hint.');
+        playWrongAnswerSound();
         scrollSheetToTop();
         return;
       }
@@ -218,6 +233,7 @@ export function DoorSheet({
         setHasWrongGuess(true);
         setWrongImgError(false);
         setFeedback('Nej nej nej, det er ikke rigtigt gættet! Prøv et andet svar eller brug et hint.');
+        playWrongAnswerSound();
         scrollSheetToTop();
         return;
       }
@@ -229,6 +245,7 @@ export function DoorSheet({
       await onSolveDoor(door.day, Boolean(progress?.ravenHelped));
       setHasWrongGuess(false);
       scrollSheetToTop();
+      playCorrectAnswerSound();
       fireChristmasConfetti();
     } finally {
       setSubmitting(false);
@@ -576,6 +593,7 @@ export function DoorSheet({
                               key={`${word}-${idx}`}
                               type="button"
                               onClick={() => {
+                                playTileTapSound();
                                 setRiddleInput((prev) =>
                                   prev.trim() ? `${prev.trim()} ${word}` : word
                                 );
@@ -668,6 +686,7 @@ export function DoorSheet({
                               key={idx}
                               type="button"
                               onClick={() => {
+                                playTileTapSound();
                                 setSelectedQuizIdx(idx);
                                 if (feedback) setFeedback(null);
                               }}
@@ -694,6 +713,7 @@ export function DoorSheet({
                               key={idx}
                               type="button"
                               onClick={() => {
+                                playTileTapSound();
                                 setSelectedQuizIdx(idx);
                                 if (feedback) setFeedback(null);
                               }}
@@ -716,7 +736,10 @@ export function DoorSheet({
                         {!showHint ? (
                           <button
                             type="button"
-                            onClick={() => setShowHint(true)}
+                            onClick={() => {
+                              playSoftSparkleSound();
+                              setShowHint(true);
+                            }}
                             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#7A5416] hover:underline min-h-[44px] cursor-pointer"
                           >
                             <HelpCircle className="w-4 h-4" />

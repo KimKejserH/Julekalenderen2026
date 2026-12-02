@@ -7,12 +7,21 @@ import {
   BookOpen,
   Check,
   Edit3,
+  Music,
+  Pause,
+  Play,
   Plus,
   Save,
   Trash2,
 } from 'lucide-react';
 import type { CalendarConfig, StoryBlock } from '../types/calendar';
 import { saveStory } from '../services/calendarService';
+import {
+  isStoryMusicPlaying,
+  startStoryMusic,
+  stopStoryMusic,
+  unlockChristmasAudio,
+} from '../utils/christmasSounds';
 import { JulehjerteMark } from './DanishDecor';
 import { ImageFieldEditor } from './ImageFieldEditor';
 
@@ -21,6 +30,8 @@ interface StoryViewProps {
   storyBlocks: StoryBlock[];
   isAdminUnlocked: boolean;
   isOwnerOrAdmin: boolean;
+  soundEnabled?: boolean;
+  onEnableSound?: () => void;
   autoOpenEditor?: boolean;
   onAutoOpenConsumed?: () => void;
   onRequestAdminUnlockForStory: () => void;
@@ -43,6 +54,8 @@ export function StoryView({
   storyBlocks,
   isAdminUnlocked,
   isOwnerOrAdmin,
+  soundEnabled = true,
+  onEnableSound,
   autoOpenEditor = false,
   onAutoOpenConsumed,
   onRequestAdminUnlockForStory,
@@ -57,6 +70,73 @@ export function StoryView({
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [musicPausedByUser, setMusicPausedByUser] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+
+  // Play gentle instrumental Christmas music while reading the story
+  useEffect(() => {
+    if (editing || !soundEnabled || musicPausedByUser) {
+      stopStoryMusic();
+      setMusicPlaying(false);
+      return;
+    }
+
+    let cancelled = false;
+    let gestureHandler: ((e: Event) => void) | null = null;
+    let stopTimer: number | null = null;
+
+    const removeGesture = () => {
+      if (!gestureHandler) return;
+      window.removeEventListener('pointerdown', gestureHandler);
+      window.removeEventListener('keydown', gestureHandler);
+      gestureHandler = null;
+    };
+
+    const tryStart = async () => {
+      if (isStoryMusicPlaying()) {
+        setMusicPlaying(true);
+        removeGesture();
+        return;
+      }
+      const started = await startStoryMusic();
+      if (cancelled) {
+        if (started) stopStoryMusic();
+        return;
+      }
+      setMusicPlaying(started);
+      if (started) {
+        removeGesture();
+      } else if (!gestureHandler) {
+        gestureHandler = (e: Event) => {
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.('[data-story-music-btn="true"]')) {
+            return;
+          }
+          unlockChristmasAudio();
+          void tryStart();
+        };
+        window.addEventListener('pointerdown', gestureHandler, { once: true });
+        window.addEventListener('keydown', gestureHandler, { once: true });
+      }
+    };
+
+    void tryStart();
+
+    return () => {
+      cancelled = true;
+      removeGesture();
+      // Defer stop briefly so React StrictMode immediate remount keeps gesture-started audio alive
+      stopTimer = window.setTimeout(() => {
+        if (window.location.pathname !== '/historie') {
+          stopStoryMusic();
+        }
+        stopTimer = null;
+      }, 60);
+      if (stopTimer === null) {
+        stopStoryMusic();
+      }
+    };
+  }, [editing, soundEnabled, musicPausedByUser]);
 
   const loadDraftFromProps = () => {
     setStoryTitle(config.storyTitle || 'Historien om Rudolfus');
@@ -412,9 +492,49 @@ export function StoryView({
           </div>
 
           <header className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>Julefortælling</span>
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#A61C24]">
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Julefortælling</span>
+              </div>
+
+              <button
+                type="button"
+                data-story-music-btn="true"
+                onClick={() => {
+                  if (!soundEnabled) {
+                    onEnableSound?.();
+                    setMusicPausedByUser(false);
+                    unlockChristmasAudio();
+                    void startStoryMusic().then((ok) => setMusicPlaying(ok));
+                    return;
+                  }
+                  if (musicPausedByUser || !musicPlaying) {
+                    setMusicPausedByUser(false);
+                    unlockChristmasAudio();
+                    void startStoryMusic().then((ok) => setMusicPlaying(ok));
+                  } else {
+                    setMusicPausedByUser(true);
+                    stopStoryMusic();
+                    setMusicPlaying(false);
+                  }
+                }}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FDF4DC] border border-[#F2C964] text-xs sm:text-sm font-semibold text-[#143326] hover:bg-[#F3E7CF] inline-flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                <Music className="w-3.5 h-3.5 text-[#A61C24] shrink-0" />
+                <span>
+                  {!soundEnabled
+                    ? 'Spil julemusik'
+                    : musicPlaying
+                      ? 'Julemusik spiller · Pause'
+                      : 'Spil julemusik'}
+                </span>
+                {soundEnabled && musicPlaying ? (
+                  <Pause className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
             </div>
 
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] leading-tight text-balance break-words">

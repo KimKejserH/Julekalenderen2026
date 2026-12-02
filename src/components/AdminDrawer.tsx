@@ -27,6 +27,7 @@ import {
 import {
   scrambleLettersDeterministically,
   scrambleWordsDeterministically,
+  scrambleWordsThoroughly,
 } from '../utils/dateLock';
 import { DEFAULT_FORKERT_IMG, DEFAULT_RIGTIG_IMG } from '../data/defaultDoors';
 import { ImageFieldEditor } from './ImageFieldEditor';
@@ -119,6 +120,7 @@ export function AdminDrawer({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [isDoorDirty, setIsDoorDirty] = useState(false);
+  const [manualWordOrderEdited, setManualWordOrderEdited] = useState(false);
   const [isConfigDirty, setIsConfigDirty] = useState(false);
   const [isSettingsDirty, setIsSettingsDirty] = useState(false);
 
@@ -211,6 +213,7 @@ export function AdminDrawer({
     setWrongImage(found.wrongImage ?? DEFAULT_FORKERT_IMG);
     setNisseImage(found.nisseImage ?? '');
     setIsDoorDirty(false);
+    setManualWordOrderEdited(false);
 
     if (switchedDay) {
       setSaveNotice(null);
@@ -240,8 +243,33 @@ export function AdminDrawer({
 
       if (taskType === 'true_false') {
         parsedOptions = parsedOptions.length >= 2 ? parsedOptions.slice(0, 2) : ['Sandt', 'Falsk'];
-      } else if (taskType === 'word_order' && parsedOptions.length === 0 && parsedAnswers[0]) {
-        parsedOptions = scrambleWordsDeterministically(parsedAnswers[0], selectedDay * 31 + 7);
+      } else if (taskType === 'word_order') {
+        const firstSentence = parsedAnswers[0] ?? '';
+        const hasSingleLineSentence =
+          parsedOptions.length === 1 && /\s/.test(parsedOptions[0]);
+        const targetWordsSorted = firstSentence
+          .trim()
+          .split(/\s+/)
+          .map((w) => w.replace(/^[.,!?;:]+|[.,!?;:]+$/g, '').toLowerCase())
+          .filter(Boolean)
+          .sort()
+          .join('|');
+        const currentWordsSorted = parsedOptions
+          .map((w) => w.trim().toLowerCase())
+          .filter(Boolean)
+          .sort()
+          .join('|');
+
+        if (
+          firstSentence &&
+          (parsedOptions.length === 0 ||
+            hasSingleLineSentence ||
+            (!manualWordOrderEdited && currentWordsSorted !== targetWordsSorted))
+        ) {
+          parsedOptions = scrambleWordsThoroughly(firstSentence);
+        } else if (parsedOptions.length === 0 && firstSentence) {
+          parsedOptions = scrambleWordsDeterministically(firstSentence, selectedDay * 31 + 7);
+        }
       }
 
       const maxOptionIdx = taskType === 'true_false' ? 1 : Math.max(0, parsedOptions.length - 1);
@@ -729,81 +757,136 @@ export function AdminDrawer({
                 taskType === 'fill_blank' ||
                 taskType === 'anagram') && (
                 <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-[#574942] mb-1">
-                      {taskType === 'word_order'
-                        ? 'Rigtig sætning (adskil evt. flere godkendte sætninger med komma)'
-                        : taskType === 'fill_blank'
-                          ? 'Det manglende ord (adskil evt. synonymer med komma)'
-                          : taskType === 'anagram'
-                            ? 'Det rigtige ord (adskil evt. synonymer med komma)'
-                            : 'Godkendte svar (adskil med komma, f.eks. "juletræ, et juletræ")'}
-                    </label>
-                    <input
-                      type="text"
-                      value={acceptedAnswersText}
-                      placeholder={
-                        taskType === 'word_order'
-                          ? 'F.eks.: Drillenissen elsker varm risengrød'
-                          : taskType === 'fill_blank'
-                            ? 'F.eks.: nissen'
-                            : taskType === 'anagram'
-                              ? 'F.eks.: pebernødder'
-                              : undefined
-                      }
-                      onChange={(e) => {
-                        setAcceptedAnswersText(e.target.value);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
-                    />
-                  </div>
-
-                  {taskType === 'word_order' && (
-                    <div className="bg-[#FDF4DC]/60 border border-[#C6923A]/50 rounded-2xl p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="block text-sm font-medium text-[#574942]">
-                          Ord i forkert rækkefølge (ét ord pr. linje — maks. 20)
+                  {taskType === 'word_order' ? (
+                    <div className="bg-[#FDF4DC]/65 border border-[#C6923A]/60 rounded-2xl p-4 space-y-3.5">
+                      <div>
+                        <label className="block text-sm font-semibold text-[#574942] mb-1.5">
+                          Skriv den rigtige sætning på én linje
                         </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const firstSentence = acceptedAnswersText
-                              .split(',')[0]
-                              ?.trim();
-                            if (!firstSentence) return;
-                            const scrambled = scrambleWordsDeterministically(
-                              firstSentence,
-                              selectedDay * 31 + Date.now() % 97
-                            );
-                            setQuizOptionsText(scrambled.join('\n'));
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={acceptedAnswersText}
+                            placeholder="F.eks.: Drillenissen elsker varm risengrød"
+                            onChange={(e) => {
+                              setAcceptedAnswersText(e.target.value);
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const fromAnswer = acceptedAnswersText.split(',')[0]?.trim() ?? '';
+                              const currentLines = quizOptionsText
+                                .split('\n')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              const fallbackSingleLine =
+                                !fromAnswer &&
+                                currentLines.length === 1 &&
+                                /\s/.test(currentLines[0])
+                                  ? currentLines[0]
+                                  : '';
+                              const sourceSentence = fromAnswer || fallbackSingleLine;
+                              if (!sourceSentence) return;
+                              if (fallbackSingleLine) {
+                                setAcceptedAnswersText(fallbackSingleLine);
+                              }
+                              const scrambled = scrambleWordsThoroughly(
+                                sourceSentence,
+                                currentLines
+                              );
+                              setQuizOptionsText(scrambled.join('\n'));
+                              setManualWordOrderEdited(false);
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-xs"
+                          >
+                            <Shuffle className="w-4 h-4" />
+                            <span>Bland ord</span>
+                          </button>
+                        </div>
+                        <p className="text-xs text-[#6B5A50] mt-1">
+                          Skriv sætningen rigtigt herover og tryk på <strong>Bland ord</strong>. (Du kan evt. adskille flere godkendte svarsætninger med komma.)
+                        </p>
+                      </div>
+
+                      {(() => {
+                        const previewWords = quizOptionsText
+                          .split('\n')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        if (previewWords.length === 0) return null;
+                        return (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="text-xs font-semibold text-[#7A5416]">
+                              Ordene man kan vælge imellem i kalenderen:
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {previewWords.map((word, idx) => (
+                                <span
+                                  key={`${word}-${idx}`}
+                                  className="px-3 py-1 rounded-lg bg-[#FFFDF9] border border-[#F2C964] text-[#143326] font-display text-base font-semibold shadow-2xs"
+                                >
+                                  {word}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      <div>
+                        <label className="block text-xs font-medium text-[#6B5A50] mb-1">
+                          Blandede ord (ét ord pr. linje — rettes automatisk når du trykker Bland ord)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={quizOptionsText}
+                          placeholder={'risengrød\nDrillenissen\nvarm\nelsker'}
+                          onChange={(e) => {
+                            setQuizOptionsText(e.target.value);
+                            setManualWordOrderEdited(true);
                             setIsDoorDirty(true);
                             setSaveNotice(null);
                             setSaveError(null);
                           }}
-                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#143326] text-[#FFFDF9] text-xs font-semibold hover:bg-[#1E4635] inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Shuffle className="w-3.5 h-3.5" />
-                          <span>Bland ord fra sætningen</span>
-                        </button>
+                          className="w-full px-3.5 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm"
+                        />
                       </div>
-                      <textarea
-                        rows={4}
-                        value={quizOptionsText}
-                        placeholder={'risengrød\nDrillenissen\nvarm\nelsker'}
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-sm font-medium text-[#574942] mb-1">
+                        {taskType === 'fill_blank'
+                          ? 'Det manglende ord (adskil evt. synonymer med komma)'
+                          : taskType === 'anagram'
+                            ? 'Det rigtige ord (adskil evt. synonymer med komma)'
+                            : 'Godkendte svar (adskil med komma, f.eks. "juletræ, et juletræ")'}
+                      </label>
+                      <input
+                        type="text"
+                        value={acceptedAnswersText}
+                        placeholder={
+                          taskType === 'fill_blank'
+                            ? 'F.eks.: nissen'
+                            : taskType === 'anagram'
+                              ? 'F.eks.: pebernødder'
+                              : undefined
+                        }
                         onChange={(e) => {
-                          setQuizOptionsText(e.target.value);
+                          setAcceptedAnswersText(e.target.value);
                           setIsDoorDirty(true);
                           setSaveNotice(null);
                           setSaveError(null);
                         }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                        className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                       />
-                      <p className="text-xs text-[#6B5A50]">
-                        Hvis du lader feltet stå tomt, blander spillet automatisk ordene fra den rigtige sætning.
-                      </p>
                     </div>
                   )}
 

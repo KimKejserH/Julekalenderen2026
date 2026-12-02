@@ -168,6 +168,65 @@ export function scrambleWordsDeterministically(sentence: string, seed: number): 
   return shuffled;
 }
 
+export function scrambleWordsThoroughly(
+  sentence: string,
+  previousOrder?: string[]
+): string[] {
+  const words = sentence
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[.,!?;:]+|[.,!?;:]+$/g, ''))
+    .filter(Boolean)
+    .slice(0, 20);
+
+  if (words.length <= 1) return words;
+
+  const originalLower = words.map((w) => w.toLowerCase()).join(' ');
+  const prevLower = previousOrder?.map((w) => w.toLowerCase()).join(' ') ?? '';
+
+  if (words.length === 2) {
+    return [words[1], words[0]];
+  }
+
+  const indexed = words.map((word, idx) => ({ word, idx }));
+  let best = indexed.map((item) => item.word);
+  let bestPenalty = Number.POSITIVE_INFINITY;
+
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const candidate = [...indexed];
+    for (let i = candidate.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = candidate[i];
+      candidate[i] = candidate[j];
+      candidate[j] = tmp;
+    }
+
+    const candidateLower = candidate.map((c) => c.word.toLowerCase()).join(' ');
+    if (candidateLower === originalLower) continue;
+
+    let penalty = 0;
+    if (prevLower && candidateLower === prevLower) {
+      penalty += 50;
+    }
+    for (let i = 0; i < candidate.length; i++) {
+      if (candidate[i].idx === i) penalty += 10;
+      if (i > 0 && candidate[i].idx === candidate[i - 1].idx + 1) penalty += 6;
+    }
+
+    if (penalty < bestPenalty) {
+      bestPenalty = penalty;
+      best = candidate.map((c) => c.word);
+      if (penalty === 0) break;
+    }
+  }
+
+  if (best.map((w) => w.toLowerCase()).join(' ') === originalLower) {
+    return [...words.slice(1), words[0]];
+  }
+
+  return best;
+}
+
 export function scrambleLettersDeterministically(word: string, seed: number): string[] {
   const chars = Array.from(word.trim().toUpperCase().replace(/\s+/g, ''));
   if (chars.length <= 1) return chars;
