@@ -39,6 +39,7 @@ import {
   backfillDoorFeedbackImages,
   initializeDefaultCalendar,
   markDoorSolved,
+  markUserStartedCalendar,
   saveCalendarConfig,
   syncPublicFrontpage,
 } from './services/calendarService';
@@ -69,7 +70,24 @@ import {
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
-const APP_VERSION = '1.1';
+const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
+const APP_VERSION = '1.3';
+
+function readStartedCalendarCache(uid: string): boolean {
+  try {
+    return window.localStorage.getItem(`${STARTED_CALENDAR_KEY_PREFIX}${uid}`) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeStartedCalendarCache(uid: string): void {
+  try {
+    window.localStorage.setItem(`${STARTED_CALENDAR_KEY_PREFIX}${uid}`, 'true');
+  } catch {
+    // Ignore localStorage access errors
+  }
+}
 
 function readFrontpageCache(): PublicFrontpage | null {
   try {
@@ -120,7 +138,16 @@ export default function App() {
   const [doors, setDoors] = useState<CalendarDoor[]>([]);
   const [storyBlocks, setStoryBlocks] = useState<StoryBlock[]>([]);
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
-  const [progressMap, setProgressMap] = useState<Record<number, DoorProgress>>({});
+  const [userProgressMap, setUserProgressMap] = useState<Record<number, DoorProgress>>({});
+  const [legacyProgressMap, setLegacyProgressMap] = useState<Record<number, DoorProgress>>({});
+  const [userProgressLoaded, setUserProgressLoaded] = useState(false);
+  const [legacyProgressLoaded, setLegacyProgressLoaded] = useState(false);
+  const [hasStartedCalendar, setHasStartedCalendar] = useState(false);
+  const [userStateLoaded, setUserStateLoaded] = useState(false);
+  const progressMap = useMemo(
+    () => ({ ...legacyProgressMap, ...userProgressMap }),
+    [legacyProgressMap, userProgressMap]
+  );
   const [accessDenied, setAccessDenied] = useState(false);
 
   const [route, setRoute] = useState<'calendar' | 'plan' | 'story' | 'gallery'>(() => {
@@ -157,8 +184,13 @@ export default function App() {
     setHeroImgError(false);
   }, [config?.heroImage, publicFrontpage?.heroImage]);
 
+  const introCheckReady =
+    Boolean(user && readStartedCalendarCache(user.uid)) ||
+    hasStartedCalendar ||
+    (userStateLoaded && userProgressLoaded && legacyProgressLoaded);
+
   const isCalendarDoorView = Boolean(
-    authReady && user && config && !accessDenied && route === 'calendar'
+    authReady && user && config && !accessDenied && introCheckReady && route === 'calendar'
   );
 
   // Play the festive Christmas intro track once logged into the calendar and viewing the doors (not on the signed-out frontpage)
@@ -283,7 +315,32 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const completeOnboardingToCalendar = () => {
+    if (user) {
+      writeStartedCalendarCache(user.uid);
+      setHasStartedCalendar(true);
+      if (config) {
+        void markUserStartedCalendar({ user, config }).catch(() => {
+          // Non-fatal; localStorage cache already preserves started state
+        });
+      }
+    }
+    if (soundOn) {
+      unlockChristmasAudio();
+    }
+    navigateTo('calendar');
+  };
+
   const navigateTo = (target: 'calendar' | 'plan' | 'story' | 'gallery') => {
+    if (target === 'calendar' && user && !hasStartedCalendar) {
+      writeStartedCalendarCache(user.uid);
+      setHasStartedCalendar(true);
+      if (config) {
+        void markUserStartedCalendar({ user, config }).catch(() => {
+          // Non-fatal
+        });
+      }
+    }
     const targetPath =
       target === 'plan'
         ? '/plan'
@@ -328,7 +385,12 @@ export default function App() {
         setDoors([]);
         setStoryBlocks([]);
         setGalleryItems([]);
-        setProgressMap({});
+        setUserProgressMap({});
+        setLegacyProgressMap({});
+        setUserProgressLoaded(false);
+        setLegacyProgressLoaded(false);
+        setHasStartedCalendar(false);
+        setUserStateLoaded(false);
         setConfigMissing(false);
         setIsAdminUnlocked(false);
         setAdminDrawerOpen(false);
@@ -337,6 +399,12 @@ export default function App() {
         setPendingGalleryManageAfterUnlock(false);
         setAutoOpenGalleryUploader(false);
         setSimulatedDay(null);
+      } else {
+        const cachedStarted = readStartedCalendarCache(nextUser.uid);
+        setHasStartedCalendar(cachedStarted);
+        setUserStateLoaded(false);
+        setUserProgressLoaded(false);
+        setLegacyProgressLoaded(false);
       }
     });
     return () => unsubscribe();
@@ -409,7 +477,9 @@ export default function App() {
     if (!authReady || !user || !config) return;
     const userEmail = (user.email ?? '').toLowerCase();
     const doorsPath = `calendars/${CALENDAR_ID}/doors`;
-    const progressPath = `calendars/${CALENDAR_ID}/progress`;
+    const userProgressPath = `calendars/${CALENDAR_ID}/userProgress`;
+    const legacyProgressPath = `calendars/${CALENDAR_ID}/progress`;
+    const userStatePath = `calendars/${CALENDAR_ID}/userStates/${user.uid}`;
     const storyPath = `calendars/${CALENDAR_ID}/storyBlocks`;
 
     const doorsQuery = query(
@@ -417,9 +487,14 @@ export default function App() {
       where('allowedEmails', 'array-contains', userEmail)
     );
 
-    const progressQuery = query(
+    const userProgressQuery = query(
+      collection(db, 'calendars', CALENDAR_ID, 'userProgress'),
+      where('uid', '==', user.uid)
+    );
+
+    const legacyProgressQuery = query(
       collection(db, 'calendars', CALENDAR_ID, 'progress'),
-      where('allowedEmails', 'array-contains', userEmail)
+      where('solvedByUid', '==', user.uid)
     );
 
     const storyQuery = query(
@@ -440,18 +515,54 @@ export default function App() {
       }
     );
 
-    const unsubProgress = onSnapshot(
-      progressQuery,
+    const unsubUserProgress = onSnapshot(
+      userProgressQuery,
       (snap) => {
         const nextMap: Record<number, DoorProgress> = {};
         snap.docs.forEach((d) => {
           const item = d.data() as DoorProgress;
           nextMap[item.day] = item;
         });
-        setProgressMap(nextMap);
+        setUserProgressMap(nextMap);
+        setUserProgressLoaded(true);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, progressPath);
+        setUserProgressLoaded(true);
+        handleFirestoreError(error, OperationType.LIST, userProgressPath);
+      }
+    );
+
+    const unsubLegacyProgress = onSnapshot(
+      legacyProgressQuery,
+      (snap) => {
+        const nextMap: Record<number, DoorProgress> = {};
+        snap.docs.forEach((d) => {
+          const item = d.data() as DoorProgress;
+          if (item.solvedByUid === user.uid) {
+            nextMap[item.day] = item;
+          }
+        });
+        setLegacyProgressMap(nextMap);
+        setLegacyProgressLoaded(true);
+      },
+      (error) => {
+        setLegacyProgressLoaded(true);
+        handleFirestoreError(error, OperationType.LIST, legacyProgressPath);
+      }
+    );
+
+    const unsubUserState = onSnapshot(
+      doc(db, 'calendars', CALENDAR_ID, 'userStates', user.uid),
+      (snap) => {
+        if (snap.exists() && Boolean(snap.data()?.hasStartedCalendar)) {
+          writeStartedCalendarCache(user.uid);
+          setHasStartedCalendar(true);
+        }
+        setUserStateLoaded(true);
+      },
+      (error) => {
+        setUserStateLoaded(true);
+        handleFirestoreError(error, OperationType.GET, userStatePath);
       }
     );
 
@@ -470,10 +581,48 @@ export default function App() {
 
     return () => {
       unsubDoors();
-      unsubProgress();
+      unsubUserProgress();
+      unsubLegacyProgress();
+      unsubUserState();
       unsubStory();
     };
   }, [authReady, user, config]);
+
+  // First-time login redirect: send new users to Historien om Rudolfus before showing the calendar doors
+  useEffect(() => {
+    if (!authReady || !user || !config || accessDenied) return;
+    if (!userStateLoaded || !userProgressLoaded || !legacyProgressLoaded) return;
+
+    const alreadySolvedSomething = Object.keys(progressMap).length > 0;
+    if (hasStartedCalendar || readStartedCalendarCache(user.uid) || alreadySolvedSomething) {
+      if (!hasStartedCalendar) {
+        writeStartedCalendarCache(user.uid);
+        setHasStartedCalendar(true);
+        void markUserStartedCalendar({ user, config }).catch(() => {
+          // Non-fatal
+        });
+      }
+      return;
+    }
+
+    if (route === 'calendar') {
+      if (window.location.pathname !== '/historie') {
+        window.history.replaceState({}, '', '/historie');
+      }
+      setRoute('story');
+    }
+  }, [
+    authReady,
+    user,
+    config,
+    accessDenied,
+    userStateLoaded,
+    userProgressLoaded,
+    legacyProgressLoaded,
+    hasStartedCalendar,
+    progressMap,
+    route,
+  ]);
 
   // Separate gallery listener: only fetch gallery items when Nisseværksted is unlocked or from Dec 20 onward
   useEffect(() => {
@@ -817,8 +966,8 @@ export default function App() {
     );
   }
 
-  // Waiting for config snapshot
-  if (!config) {
+  // Waiting for config snapshot (or checking first-login story state before showing doors)
+  if (!config || (route === 'calendar' && !introCheckReady)) {
     return (
       <div className="min-h-dvh flex items-center justify-center px-safe py-6 overflow-x-clip">
         <div className="text-center space-y-3 bg-[#FFFDF9] text-[#221A17] border-2 border-[#F2C964]/80 rounded-3xl px-8 py-6 shadow-xl">
@@ -1134,7 +1283,8 @@ export default function App() {
                 setPendingStoryEditAfterUnlock(true);
                 setAdminCodeModalOpen(true);
               }}
-              onBackToCalendar={() => navigateTo('calendar')}
+              onBackToCalendar={completeOnboardingToCalendar}
+              onStartCalendar={completeOnboardingToCalendar}
             />
           ) : route === 'gallery' ? (
             <GalleryView
@@ -1495,9 +1645,9 @@ export default function App() {
               day,
               user,
               config,
-              existingProgress: progressMap[day],
+              existingProgress: userProgressMap[day] ?? legacyProgressMap[day],
               effectiveDateKey,
-              ravenHelped,
+              ravenHelped: Boolean(progressMap[day]?.ravenHelped || ravenHelped),
             });
           }}
         />

@@ -36,6 +36,7 @@ interface StoryViewProps {
   onAutoOpenConsumed?: () => void;
   onRequestAdminUnlockForStory: () => void;
   onBackToCalendar: () => void;
+  onStartCalendar?: () => void;
 }
 
 interface DraftBlock {
@@ -60,6 +61,7 @@ export function StoryView({
   onAutoOpenConsumed,
   onRequestAdminUnlockForStory,
   onBackToCalendar,
+  onStartCalendar,
 }: StoryViewProps) {
   const [editing, setEditing] = useState(false);
   const [storyTitle, setStoryTitle] = useState(
@@ -598,6 +600,16 @@ export function StoryView({
               )}
             </div>
           )}
+          <div className="pt-4 border-t border-[#E4D9C8]/80">
+            <button
+              type="button"
+              onClick={onStartCalendar ?? onBackToCalendar}
+              className="w-full min-h-[58px] px-6 py-4 rounded-2xl bg-[#D6242C] text-[#FFFDF9] text-lg sm:text-xl font-display font-semibold hover:bg-[#B51A22] active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-lg"
+            >
+              <JulehjerteMark className="w-5 h-5 shrink-0" />
+              <span>Start julekalenderen</span>
+            </button>
+          </div>
         </article>
       )}
     </section>

@@ -15,6 +15,11 @@ service cloud.firestore {
       return doorId is string && doorId.matches('^day_(0[1-9]|1[0-9]|2[0-4])$');
     }
 
+    function isValidUserProgressId(progressId) {
+      return isValidId(progressId)
+        && progressId.matches('^[a-zA-Z0-9_\\-]+_day_(0[1-9]|1[0-9]|2[0-4])$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -87,19 +92,24 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'title', 'subtitle', 'recipientName', 'helperName',
           'doorsHeading', 'doorsSubheading',
-          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'storyTitle', 'storyIntro',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage', 'defaultCorrectImage', 'defaultWrongImage',
           'dailyLockMode', 'ownerUid', 'ownerEmail', 'allowedEmails',
           'createdAt', 'updatedAt'
         ])
         && isValidString(data.title, 1, 100)
-        && isValidString(data.subtitle, 1, 240)
+        && isValidString(data.subtitle, 1, 1200)
         && isValidString(data.recipientName, 1, 60)
         && isValidString(data.helperName, 1, 60)
         && (!('doorsHeading' in data) || isValidString(data.doorsHeading, 0, 100))
         && (!('doorsSubheading' in data) || isValidString(data.doorsSubheading, 0, 160))
+        && (!('storyTitle' in data) || isValidString(data.storyTitle, 0, 100))
+        && (!('storyIntro' in data) || isValidString(data.storyIntro, 0, 1200))
         && (!('heroImage' in data) || isValidString(data.heroImage, 0, 200000))
         && (!('defaultGiftImage' in data) || isValidString(data.defaultGiftImage, 0, 200000))
         && (!('defaultRavenImage' in data) || isValidString(data.defaultRavenImage, 0, 200000))
+        && (!('defaultCorrectImage' in data) || isValidString(data.defaultCorrectImage, 0, 200000))
+        && (!('defaultWrongImage' in data) || isValidString(data.defaultWrongImage, 0, 200000))
         && data.dailyLockMode in ['strict_daily', 'catch_up']
         && isValidId(data.ownerUid)
         && isValidString(data.ownerEmail, 3, 128)
@@ -119,24 +129,27 @@ service cloud.firestore {
           'day', 'title', 'nisseMessage', 'taskType', 'prompt',
           'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
           'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
-          'taskImage', 'revealImage',
+          'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
           'ownerUid', 'allowedEmails', 'updatedAt'
         ])
         && data.day is int && data.day >= 1 && data.day <= 24
         && isValidString(data.title, 1, 100)
-        && isValidString(data.nisseMessage, 1, 400)
-        && data.taskType in ['riddle', 'quiz', 'hunt', 'kindness']
-        && isValidString(data.prompt, 1, 500)
+        && isValidString(data.nisseMessage, 1, 1200)
+        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness']
+        && isValidString(data.prompt, 1, 1200)
         && isValidStringList(data.acceptedAnswers, 10)
-        && isValidStringList(data.quizOptions, 6)
+        && isValidStringList(data.quizOptions, 20)
         && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
-        && isValidString(data.hint, 0, 300)
+        && isValidString(data.hint, 0, 600)
         && isValidString(data.ravenTask, 1, 300)
         && isValidString(data.ravenButtonLabel, 1, 80)
-        && isValidString(data.hidingSpot, 1, 400)
-        && isValidString(data.giftNote, 0, 400)
+        && isValidString(data.hidingSpot, 1, 1000)
+        && isValidString(data.giftNote, 0, 600)
         && (!('taskImage' in data) || isValidString(data.taskImage, 0, 200000))
         && (!('revealImage' in data) || isValidString(data.revealImage, 0, 200000))
+        && (!('correctImage' in data) || isValidString(data.correctImage, 0, 200000))
+        && (!('wrongImage' in data) || isValidString(data.wrongImage, 0, 200000))
+        && (!('nisseImage' in data) || isValidString(data.nisseImage, 0, 200000))
         && isValidId(data.ownerUid)
         && isValidEmailList(data.allowedEmails, 10)
         && data.updatedAt is timestamp;
@@ -162,10 +175,103 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserProgress(data) {
+      return data.keys().hasAll([
+          'uid', 'day', 'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid',
+          'ownerUid', 'allowedEmails', 'solvedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'day', 'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid',
+          'ownerUid', 'allowedEmails', 'solvedAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.day is int && data.day >= 1 && data.day <= 24
+        && data.solved is bool
+        && data.ravenHelped is bool
+        && isValidString(data.openedDateKey, 1, 20)
+        && isValidId(data.solvedByUid)
+        && data.solvedByUid == data.uid
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.solvedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserState(data) {
+      return data.keys().hasAll(['uid', 'hasStartedCalendar', 'ownerUid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'hasStartedCalendar', 'ownerUid', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.hasStartedCalendar is bool
+        && isValidId(data.ownerUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicFrontpage(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.subtitle, 1, 1200)
+        && isValidString(data.heroImage, 0, 200000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryBlock(data) {
+      return data.keys().hasAll([
+          'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && isValidString(data.heading, 0, 120)
+        && isValidString(data.text, 0, 4000)
+        && isValidString(data.image, 0, 200000)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'order', 'image', 'caption', 'ownerUid', 'allowedEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order', 'image', 'caption', 'ownerUid', 'allowedEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && isValidString(data.image, 1, 200000)
+        && isValidString(data.caption, 0, 200)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
       allow list: if false;
       allow create, update, delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /publicFrontpages/{calendarId} {
+      allow get: if isValidId(calendarId);
+      allow list: if false;
+      allow create: if isValidId(calendarId)
+        && isValidPublicFrontpage(incoming())
+        && incoming().updatedAt == request.time
+        && isCalendarOwner(calendarId);
+      allow update: if isValidId(calendarId)
+        && isValidPublicFrontpage(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'heroImage', 'updatedAt'
+        ])
+        && isCalendarOwner(calendarId);
+      allow delete: if isValidId(calendarId) && isAdmin();
     }
 
     match /calendars/{calendarId} {
@@ -181,6 +287,7 @@ service cloud.firestore {
         isBootstrappedAdmin()
         || existing().ownerUid == request.auth.uid
         || request.auth.token.email in existing().allowedEmails
+        || request.auth.token.email.lower() in existing().allowedEmails
       );
       allow create: if isSignedIn()
         && isValidId(calendarId)
@@ -201,7 +308,8 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'subtitle', 'recipientName', 'helperName',
           'doorsHeading', 'doorsSubheading',
-          'heroImage', 'defaultGiftImage', 'defaultRavenImage',
+          'storyTitle', 'storyIntro',
+          'heroImage', 'defaultGiftImage', 'defaultRavenImage', 'defaultCorrectImage', 'defaultWrongImage',
           'dailyLockMode', 'allowedEmails', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(calendarId) && isAdmin();
@@ -212,6 +320,7 @@ service cloud.firestore {
           isBootstrappedAdmin()
           || existing().ownerUid == request.auth.uid
           || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
         );
         allow create: if isValidId(calendarId)
           && isValidDoorId(doorId)
@@ -230,18 +339,26 @@ service cloud.firestore {
             'title', 'nisseMessage', 'taskType', 'prompt',
             'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
             'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
-            'taskImage', 'revealImage',
+            'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
             'allowedEmails', 'updatedAt'
           ]);
         allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
       }
 
       match /progress/{doorId} {
-        allow get: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarMember(calendarId);
+        allow get: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isCalendarMember(calendarId)
+          && (
+            resource == null
+            || existing().solvedByUid == request.auth.uid
+            || isCalendarOwner(calendarId)
+          );
         allow list: if isSignedIn() && (
           isBootstrappedAdmin()
           || existing().ownerUid == request.auth.uid
-          || request.auth.token.email in existing().allowedEmails
+          || existing().solvedByUid == request.auth.uid
         );
         allow create: if isValidId(calendarId)
           && isValidDoorId(doorId)
@@ -262,6 +379,7 @@ service cloud.firestore {
             isCalendarOwner(calendarId)
             || (
               existing().solved == false
+              && existing().solvedByUid == request.auth.uid
               && incoming().solvedByUid == request.auth.uid
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid', 'solvedAt', 'updatedAt'
@@ -269,6 +387,7 @@ service cloud.firestore {
             )
             || (
               existing().solved == true
+              && existing().solvedByUid == request.auth.uid
               && incoming().solved == true
               && incoming().solvedByUid == existing().solvedByUid
               && incoming().openedDateKey == existing().openedDateKey
@@ -277,6 +396,158 @@ service cloud.firestore {
             )
           );
         allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
+      }
+
+      match /userProgress/{progressId} {
+        allow get: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidUserProgressId(progressId)
+          && isCalendarMember(calendarId)
+          && (
+            resource == null
+            || existing().uid == request.auth.uid
+            || isCalendarOwner(calendarId)
+          );
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || existing().uid == request.auth.uid
+        );
+        allow create: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidUserProgressId(progressId)
+          && isValidUserProgress(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().solvedByUid == request.auth.uid
+          && progressId == request.auth.uid + '_day_' + (incoming().day < 10 ? '0' + string(incoming().day) : string(incoming().day))
+          && incoming().solvedAt == request.time
+          && incoming().updatedAt == request.time
+          && isCalendarMember(calendarId)
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid;
+        allow update: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidUserProgressId(progressId)
+          && isValidUserProgress(incoming())
+          && incoming().uid == existing().uid
+          && incoming().day == existing().day
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && isCalendarMember(calendarId)
+          && (
+            isCalendarOwner(calendarId)
+            || (
+              existing().uid == request.auth.uid
+              && existing().solved == false
+              && incoming().solvedByUid == request.auth.uid
+              && incoming().solvedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'solved', 'ravenHelped', 'openedDateKey', 'solvedByUid', 'solvedAt', 'updatedAt'
+              ])
+            )
+            || (
+              existing().uid == request.auth.uid
+              && existing().solved == true
+              && incoming().solved == true
+              && incoming().solvedByUid == existing().solvedByUid
+              && incoming().openedDateKey == existing().openedDateKey
+              && incoming().solvedAt == existing().solvedAt
+              && incoming().diff(existing()).affectedKeys().hasOnly(['ravenHelped', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(calendarId) && isValidUserProgressId(progressId) && isCalendarOwner(calendarId);
+      }
+
+      match /userStates/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidId(userId)
+          && isCalendarMember(calendarId)
+          && (userId == request.auth.uid || isCalendarOwner(calendarId));
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || existing().uid == request.auth.uid
+        );
+        allow create: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidUserState(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && isCalendarMember(calendarId)
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid;
+        allow update: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidId(userId)
+          && isValidUserState(incoming())
+          && incoming().uid == existing().uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && isCalendarMember(calendarId)
+          && (
+            isCalendarOwner(calendarId)
+            || (
+              userId == request.auth.uid
+              && existing().uid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['hasStartedCalendar', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(calendarId) && isValidId(userId) && isCalendarOwner(calendarId);
+      }
+
+      match /storyBlocks/{blockId} {
+        allow get: if isValidId(calendarId) && isValidId(blockId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidStoryBlock(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidStoryBlock(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'heading', 'text', 'image', 'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidId(blockId) && isCalendarOwner(calendarId);
+      }
+
+      match /galleryItems/{itemId} {
+        allow get: if isValidId(calendarId) && isValidId(itemId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidId(itemId)
+          && isCalendarOwner(calendarId)
+          && isValidGalleryItem(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidId(itemId)
+          && isCalendarOwner(calendarId)
+          && isValidGalleryItem(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'image', 'caption', 'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidId(itemId) && isCalendarOwner(calendarId);
       }
     }
   }

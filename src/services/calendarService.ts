@@ -24,7 +24,12 @@ import type {
   GalleryItem,
   StoryBlock,
 } from '../types/calendar';
-import { CALENDAR_ID, doorIdFromDay, sanitizeDoorPayload } from '../utils/dateLock';
+import {
+  CALENDAR_ID,
+  doorIdFromDay,
+  sanitizeDoorPayload,
+  userProgressDocId,
+} from '../utils/dateLock';
 import { sanitizeImageValue } from '../utils/imageHelper';
 
 export async function initializeDefaultCalendar(user: User): Promise<void> {
@@ -181,6 +186,16 @@ export async function saveCalendarConfig(
 
       const progressSnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'progress'));
       progressSnap.forEach((p) => {
+        batch.update(p.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      const userProgressSnap = await getDocs(
+        collection(db, 'calendars', CALENDAR_ID, 'userProgress')
+      );
+      userProgressSnap.forEach((p) => {
         batch.update(p.ref, {
           allowedEmails: nextAllowed,
           updatedAt: serverTimestamp(),
@@ -443,19 +458,27 @@ export async function recordRavenHelper(params: {
   effectiveDateKey: string;
 }): Promise<void> {
   const { day, user, config, existingProgress, effectiveDateKey } = params;
-  const doorId = doorIdFromDay(day);
-  const progressRef = doc(db, 'calendars', CALENDAR_ID, 'progress', doorId);
+  const progressId = userProgressDocId(user.uid, day);
+  const progressRef = doc(db, 'calendars', CALENDAR_ID, 'userProgress', progressId);
+  const nextAllowed = Array.from(
+    new Set(
+      [config.ownerEmail, config.ownerEmail.toLowerCase(), ...config.allowedEmails]
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
 
   try {
-    if (!existingProgress) {
+    if (!existingProgress || !existingProgress.uid) {
       await setDoc(progressRef, {
+        uid: user.uid,
         day,
-        solved: false,
+        solved: Boolean(existingProgress?.solved),
         ravenHelped: true,
-        openedDateKey: effectiveDateKey,
+        openedDateKey: existingProgress?.openedDateKey || effectiveDateKey,
         solvedByUid: user.uid,
         ownerUid: config.ownerUid,
-        allowedEmails: config.allowedEmails,
+        allowedEmails: nextAllowed,
         solvedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -469,7 +492,7 @@ export async function recordRavenHelper(params: {
     handleFirestoreError(
       error,
       OperationType.WRITE,
-      `calendars/${CALENDAR_ID}/progress/${doorId}`
+      `calendars/${CALENDAR_ID}/userProgress/${progressId}`
     );
   }
 }
@@ -483,23 +506,31 @@ export async function markDoorSolved(params: {
   ravenHelped: boolean;
 }): Promise<void> {
   const { day, user, config, existingProgress, effectiveDateKey, ravenHelped } = params;
-  const doorId = doorIdFromDay(day);
-  const progressRef = doc(db, 'calendars', CALENDAR_ID, 'progress', doorId);
+  const progressId = userProgressDocId(user.uid, day);
+  const progressRef = doc(db, 'calendars', CALENDAR_ID, 'userProgress', progressId);
+  const nextAllowed = Array.from(
+    new Set(
+      [config.ownerEmail, config.ownerEmail.toLowerCase(), ...config.allowedEmails]
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
 
   try {
-    if (!existingProgress) {
+    if (!existingProgress || !existingProgress.uid) {
       await setDoc(progressRef, {
+        uid: user.uid,
         day,
         solved: true,
-        ravenHelped,
+        ravenHelped: Boolean(existingProgress?.ravenHelped || ravenHelped),
         openedDateKey: effectiveDateKey,
         solvedByUid: user.uid,
         ownerUid: config.ownerUid,
-        allowedEmails: config.allowedEmails,
+        allowedEmails: nextAllowed,
         solvedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
+    } else if (!existingProgress.solved) {
       await updateDoc(progressRef, {
         solved: true,
         ravenHelped: existingProgress.ravenHelped || ravenHelped,
@@ -513,20 +544,55 @@ export async function markDoorSolved(params: {
     handleFirestoreError(
       error,
       OperationType.WRITE,
-      `calendars/${CALENDAR_ID}/progress/${doorId}`
+      `calendars/${CALENDAR_ID}/userProgress/${progressId}`
     );
   }
 }
 
 export async function resetAllProgress(): Promise<void> {
-  const path = `calendars/${CALENDAR_ID}/progress`;
+  const path = `calendars/${CALENDAR_ID}/userProgress`;
   try {
-    const snap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'progress'));
-    for (const item of snap.docs) {
+    const userProgressSnap = await getDocs(
+      collection(db, 'calendars', CALENDAR_ID, 'userProgress')
+    );
+    for (const item of userProgressSnap.docs) {
+      await deleteDoc(item.ref);
+    }
+
+    const legacyProgressSnap = await getDocs(
+      collection(db, 'calendars', CALENDAR_ID, 'progress')
+    );
+    for (const item of legacyProgressSnap.docs) {
       await deleteDoc(item.ref);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function markUserStartedCalendar(params: {
+  user: User;
+  config: CalendarConfig;
+}): Promise<void> {
+  const { user, config } = params;
+  const stateRef = doc(db, 'calendars', CALENDAR_ID, 'userStates', user.uid);
+  try {
+    await setDoc(
+      stateRef,
+      {
+        uid: user.uid,
+        hasStartedCalendar: true,
+        ownerUid: config.ownerUid,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `calendars/${CALENDAR_ID}/userStates/${user.uid}`
+    );
   }
 }
 

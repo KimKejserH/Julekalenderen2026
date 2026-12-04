@@ -333,6 +333,109 @@
         "updatedAt"
       ]
     },
+    "UserDoorProgress": {
+      "title": "UserDoorProgress",
+      "description": "Per-user completion and hiding-spot unlock state for a single door, keyed by {uid}_day_{dd}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this progress record."
+        },
+        "day": {
+          "type": "integer",
+          "description": "December day number from 1 to 24."
+        },
+        "solved": {
+          "type": "boolean",
+          "description": "Whether this user has solved this door's task."
+        },
+        "ravenHelped": {
+          "type": "boolean",
+          "description": "Whether Raven's helper flag was recorded for this user on this door."
+        },
+        "openedDateKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Copenhagen calendar date key (YYYY-MM-DD) when solved."
+        },
+        "solvedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who solved the door (must match uid)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized calendar owner UID."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "description": "Denormalized allowed emails (max 10)."
+        },
+        "solvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the door was solved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "uid",
+        "day",
+        "solved",
+        "ravenHelped",
+        "openedDateKey",
+        "solvedByUid",
+        "ownerUid",
+        "allowedEmails",
+        "solvedAt",
+        "updatedAt"
+      ]
+    },
+    "UserCalendarState": {
+      "title": "UserCalendarState",
+      "description": "Per-user onboarding state tracking whether the user has completed the Rudolfus intro story.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user."
+        },
+        "hasStartedCalendar": {
+          "type": "boolean",
+          "description": "Whether the user has seen the intro story and pressed Start julekalenderen."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized calendar owner UID."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "hasStartedCalendar", "ownerUid", "updatedAt"]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Trusted admin marker document keyed by UID.",
@@ -502,7 +605,15 @@
     },
     "/calendars/{calendarId}/progress/{doorId}": {
       "schema": { "$ref": "#/entities/DoorProgress" },
-      "description": "Solved state and Raven helper flags per day."
+      "description": "Legacy solved state per day (readable only by the solver or owner)."
+    },
+    "/calendars/{calendarId}/userProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/UserDoorProgress" },
+      "description": "Per-user solved state and Raven helper flags per day ({uid}_day_{dd})."
+    },
+    "/calendars/{calendarId}/userStates/{userId}": {
+      "schema": { "$ref": "#/entities/UserCalendarState" },
+      "description": "Per-user onboarding state (e.g., whether the user has started the calendar after reading the Rudolfus story)."
     },
     "/calendars/{calendarId}/storyBlocks/{blockId}": {
       "schema": { "$ref": "#/entities/StoryBlock" },

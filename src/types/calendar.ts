@@ -86,6 +86,7 @@ export interface CalendarDoor {
 }
 
 export interface DoorProgress {
+  uid?: string;
   day: number;
   solved: boolean;
   ravenHelped: boolean;

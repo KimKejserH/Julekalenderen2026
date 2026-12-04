@@ -8,6 +8,10 @@ export function doorIdFromDay(day: number): string {
   return `day_${String(day).padStart(2, '0')}`;
 }
 
+export function userProgressDocId(uid: string, day: number): string {
+  return `${uid}_${doorIdFromDay(day)}`;
+}
+
 export function getCopenhagenDateParts(date: Date = new Date()): {
   year: number;
   month: number;

@@ -1372,7 +1372,7 @@ export function AdminDrawer({
                     Adgang til kalenderen (Google-konti)
                   </div>
                   <p className="text-sm text-[#574942] leading-relaxed">
-                    Tilføj Mette Mis Google-email her, så hun kan logge ind fra Safari på sin iPhone og gemme hendes gaver i skyen.
+                    Tilføj Google-emails her (f.eks. Mette Mi, mor eller veninde). Hver bruger har sin egen lågestatus og åbner og løser dagens låge hver for sig.
                   </p>
                 </div>
 
