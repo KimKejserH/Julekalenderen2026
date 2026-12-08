@@ -8,6 +8,9 @@ import {
   HelpCircle,
   Lock,
   MapPin,
+  Pause,
+  Play,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { CalendarDoor, DoorProgress } from '../types/calendar';
@@ -17,6 +20,8 @@ import {
   scrambleLettersDeterministically,
   scrambleWordsDeterministically,
 } from '../utils/dateLock';
+import { getDoorAudio } from '../services/calendarService';
+import { audioSourceToPlayableUrl } from '../utils/audioHelper';
 import { JulehjerteMark } from './DanishDecor';
 import {
   playCorrectAnswerSound,
@@ -25,6 +30,8 @@ import {
   playWrongAnswerSound,
   preloadCorrectAnswerSound,
   preloadWrongAnswerSound,
+  stopChristmasWelcomeSound,
+  stopStoryMusic,
   unlockChristmasAudio,
 } from '../utils/christmasSounds';
 
@@ -57,6 +64,7 @@ const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   true_false: 'Sandt eller falsk',
   hunt: 'Skattejagt i hjemmet',
   kindness: 'Hygge-opgave',
+  guess_sound: 'Gæt en lyd',
 };
 
 export function DoorSheet({
@@ -86,7 +94,26 @@ export function DoorSheet({
   const [wrongImgError, setWrongImgError] = useState(false);
   const [taskImgError, setTaskImgError] = useState(false);
   const [nisseImgError, setNisseImgError] = useState(false);
+  const [soundAudioData, setSoundAudioData] = useState<string | null>(null);
+  const [loadingSound, setLoadingSound] = useState(false);
+  const [soundLoadError, setSoundLoadError] = useState<string | null>(null);
+  const [soundPlaying, setSoundPlaying] = useState(false);
+  const [soundPlayError, setSoundPlayError] = useState<string | null>(null);
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  const puzzleAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const puzzleObjectUrlRef = useRef<string | null>(null);
+
+  const stopPuzzleAudio = () => {
+    if (puzzleAudioElRef.current) {
+      try {
+        puzzleAudioElRef.current.pause();
+        puzzleAudioElRef.current.currentTime = 0;
+      } catch {
+        // Ignore pause errors
+      }
+    }
+    setSoundPlaying(false);
+  };
 
   useEffect(() => {
     setRiddleInput('');
@@ -101,6 +128,7 @@ export function DoorSheet({
     setWrongImgError(false);
     setTaskImgError(false);
     setNisseImgError(false);
+    stopPuzzleAudio();
     if (door?.day && !progress?.solved) {
       preloadCorrectAnswerSound();
       preloadWrongAnswerSound();
@@ -115,6 +143,67 @@ export function DoorSheet({
     defaultCorrectImage,
     defaultWrongImage,
   ]);
+
+  useEffect(() => {
+    stopPuzzleAudio();
+    if (puzzleObjectUrlRef.current) {
+      URL.revokeObjectURL(puzzleObjectUrlRef.current);
+      puzzleObjectUrlRef.current = null;
+    }
+    puzzleAudioElRef.current = null;
+    setSoundAudioData(null);
+    setSoundLoadError(null);
+    setSoundPlayError(null);
+
+    if (!door || door.taskType !== 'guess_sound' || progress?.solved) {
+      setLoadingSound(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingSound(true);
+    void getDoorAudio(door.day)
+      .then((audioDoc) => {
+        if (cancelled) return;
+        const raw = audioDoc?.audioData?.trim() || '';
+        if (!raw) {
+          setSoundAudioData(null);
+          return;
+        }
+        setSoundAudioData(raw);
+        const playable = audioSourceToPlayableUrl(raw);
+        if (playable.isObjectUrl) {
+          puzzleObjectUrlRef.current = playable.url;
+        }
+        const el = new Audio(playable.url);
+        el.preload = 'auto';
+        el.setAttribute('playsinline', 'true');
+        el.onended = () => setSoundPlaying(false);
+        el.onerror = () => {
+          setSoundPlaying(false);
+          setSoundPlayError('Kunne ikke afspille lydfilen på denne enhed.');
+        };
+        puzzleAudioElRef.current = el;
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSoundLoadError('Kunne ikke hente lydfilen fra databasen.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSound(false);
+      });
+
+    return () => {
+      cancelled = true;
+      stopPuzzleAudio();
+      if (puzzleObjectUrlRef.current) {
+        URL.revokeObjectURL(puzzleObjectUrlRef.current);
+        puzzleObjectUrlRef.current = null;
+      }
+      puzzleAudioElRef.current = null;
+    };
+  }, [door?.day, door?.taskType, door?.taskAudioName, progress?.solved]);
 
   useEffect(() => {
     if (!door) return;
@@ -171,7 +260,38 @@ export function DoorSheet({
     door.taskType === 'fill_blank' ||
     door.taskType === 'anagram';
 
-  const isChoiceTask = door.taskType === 'quiz' || door.taskType === 'true_false';
+  const isChoiceTask =
+    door.taskType === 'quiz' ||
+    door.taskType === 'true_false' ||
+    door.taskType === 'guess_sound';
+
+  const handleTogglePuzzleSound = () => {
+    if (!puzzleAudioElRef.current) return;
+    if (soundPlaying) {
+      stopPuzzleAudio();
+      return;
+    }
+
+    stopChristmasWelcomeSound();
+    stopStoryMusic();
+    unlockChristmasAudio();
+    setSoundPlayError(null);
+
+    try {
+      puzzleAudioElRef.current.currentTime = 0;
+      const playPromise = puzzleAudioElRef.current.play();
+      setSoundPlaying(true);
+      if (playPromise) {
+        playPromise.catch(() => {
+          setSoundPlaying(false);
+          setSoundPlayError('Afspilning blev blokeret af browseren — tryk på knappen igen.');
+        });
+      }
+    } catch {
+      setSoundPlaying(false);
+      setSoundPlayError('Kunne ikke afspille lydfilen.');
+    }
+  };
 
   const scrambledWords =
     door.taskType === 'word_order'
@@ -241,6 +361,7 @@ export function DoorSheet({
 
     setSubmitting(true);
     setFeedback(null);
+    stopPuzzleAudio();
     try {
       await onSolveDoor(door.day, Boolean(progress?.ravenHelped));
       setHasWrongGuess(false);
@@ -728,6 +849,92 @@ export function DoorSheet({
                             </button>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {door.taskType === 'guess_sound' && (
+                      <div className="space-y-4">
+                        <div className="bg-[#FDF4DC]/80 border-2 border-[#F2C964] rounded-2xl p-4 sm:p-5 space-y-3">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-[#7A5416]">
+                            <Volume2 className="w-4 h-4 text-[#A61C24] shrink-0" />
+                            <span>Lyt til nissens lyd og vælg det rigtige svar</span>
+                          </div>
+
+                          {loadingSound ? (
+                            <div className="min-h-[54px] rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] flex items-center justify-center text-sm font-medium text-[#6B5A50]">
+                              Henter lydfil...
+                            </div>
+                          ) : soundLoadError || !soundAudioData ? (
+                            <div className="rounded-xl bg-[#FFFDF9] border border-[#A61C24]/30 px-4 py-3 text-sm text-[#A61C24]">
+                              {soundLoadError ||
+                                'Der er ikke uploadet nogen lydfil til denne låge endnu.'}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleTogglePuzzleSound}
+                              className={`w-full min-h-[56px] px-5 py-3.5 rounded-xl text-[#FFFDF9] font-display text-lg sm:text-xl font-semibold transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-md ${
+                                soundPlaying
+                                  ? 'bg-[#143326] hover:bg-[#1E4635]'
+                                  : 'bg-[#D6242C] hover:bg-[#B51A22] active:scale-[0.99]'
+                              }`}
+                            >
+                              {soundPlaying ? (
+                                <>
+                                  <Pause className="w-5 h-5 shrink-0" />
+                                  <span>Lyden spiller · Tryk for at stoppe</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="w-5 h-5 shrink-0" />
+                                  <span>Afspil lyden</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {soundPlayError && (
+                            <p role="alert" className="text-sm text-[#A61C24]">
+                              {soundPlayError}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {door.quizOptions.slice(0, 3).map((option, idx) => {
+                            const selected = selectedQuizIdx === idx;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => {
+                                  playTileTapSound();
+                                  setSelectedQuizIdx(idx);
+                                  if (feedback) setFeedback(null);
+                                }}
+                                className={`w-full min-h-[54px] px-4 py-3 rounded-xl text-left text-base font-medium border-2 transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                                  selected
+                                    ? 'bg-[#143326] text-[#FFFDF9] border-[#F2C964]'
+                                    : 'bg-[#F8F4EC] text-[#221A17] border-[#E4D9C8] hover:border-[#C6923A]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span
+                                    className={`w-7 h-7 rounded-lg font-mono-tabular text-sm font-semibold flex items-center justify-center shrink-0 ${
+                                      selected
+                                        ? 'bg-[#F2C964] text-[#143326]'
+                                        : 'bg-[#FFFDF9] border border-[#E4D9C8] text-[#6B5A50]'
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <span className="break-words">{option}</span>
+                                </div>
+                                {selected && <Check className="w-5 h-5 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

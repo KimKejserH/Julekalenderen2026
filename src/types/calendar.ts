@@ -6,7 +6,8 @@ export type TaskType =
   | 'anagram'
   | 'true_false'
   | 'hunt'
-  | 'kindness';
+  | 'kindness'
+  | 'guess_sound';
 
 export type DailyLockMode = 'strict_daily' | 'catch_up';
 
@@ -80,8 +81,17 @@ export interface CalendarDoor {
   correctImage?: string;
   wrongImage?: string;
   nisseImage?: string;
+  taskAudioName?: string;
   ownerUid: string;
   allowedEmails: string[];
+  updatedAt?: unknown;
+}
+
+export interface DoorAudio {
+  day: number;
+  audioData: string;
+  fileName: string;
+  ownerUid: string;
   updatedAt?: unknown;
 }
 

@@ -283,6 +283,7 @@ export function sanitizeDoorPayload(
     correctImage: sanitizeImg(door.correctImage),
     wrongImage: sanitizeImg(door.wrongImage),
     nisseImage: sanitizeImg(door.nisseImage),
+    taskAudioName: (door.taskAudioName ?? '').trim().slice(0, 160),
     ownerUid: door.ownerUid.slice(0, 128),
     allowedEmails: door.allowedEmails
       .map((e) => e.trim().toLowerCase().slice(0, 128))

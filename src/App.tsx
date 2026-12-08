@@ -71,7 +71,7 @@ import {
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
 const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 
 function readStartedCalendarCache(uid: string): boolean {
   try {

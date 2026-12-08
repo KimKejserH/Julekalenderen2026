@@ -152,7 +152,7 @@
         },
         "taskType": {
           "type": "string",
-          "enum": ["riddle", "quiz", "word_order", "fill_blank", "anagram", "true_false", "hunt", "kindness"],
+          "enum": ["riddle", "quiz", "word_order", "fill_blank", "anagram", "true_false", "hunt", "kindness", "guess_sound"],
           "description": "Task format required to unlock the hiding spot."
         },
         "prompt": {
@@ -233,6 +233,12 @@
           "maxLength": 200000,
           "description": "Optional custom image shown inside Drillenissens hilsen card."
         },
+        "taskAudioName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Optional filename or label for the uploaded guess_sound audio clip."
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,
@@ -268,6 +274,42 @@
         "allowedEmails",
         "updatedAt"
       ]
+    },
+    "DoorAudio": {
+      "title": "DoorAudio",
+      "description": "Uploaded audio file or URL for a guess_sound door, stored separately from doors/{doorId} to keep door list queries fast.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "integer",
+          "description": "December day number from 1 to 24."
+        },
+        "audioData": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 920000,
+          "description": "Audio data URL (data:audio/...) or external audio URL."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Display filename or label for the uploaded audio."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Denormalized calendar owner UID."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["day", "audioData", "fileName", "ownerUid", "updatedAt"]
     },
     "DoorProgress": {
       "title": "DoorProgress",
@@ -602,6 +644,10 @@
     "/calendars/{calendarId}/doors/{doorId}": {
       "schema": { "$ref": "#/entities/CalendarDoor" },
       "description": "24 individual advent calendar door configurations."
+    },
+    "/calendars/{calendarId}/doorAudio/{doorId}": {
+      "schema": { "$ref": "#/entities/DoorAudio" },
+      "description": "Uploaded sound files for guess_sound doors keyed by day_01..day_24."
     },
     "/calendars/{calendarId}/progress/{doorId}": {
       "schema": { "$ref": "#/entities/DoorProgress" },

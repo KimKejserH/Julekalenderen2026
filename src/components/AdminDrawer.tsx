@@ -20,9 +20,12 @@ import type {
   TaskType,
 } from '../types/calendar';
 import {
+  deleteDoorAudio,
+  getDoorAudio,
+  resetAllProgress,
   saveCalendarConfig,
   saveCalendarDoor,
-  resetAllProgress,
+  saveDoorAudio,
 } from '../services/calendarService';
 import {
   scrambleLettersDeterministically,
@@ -30,6 +33,7 @@ import {
   scrambleWordsThoroughly,
 } from '../utils/dateLock';
 import { DEFAULT_FORKERT_IMG, DEFAULT_RIGTIG_IMG } from '../data/defaultDoors';
+import { AudioFieldEditor } from './AudioFieldEditor';
 import { ImageFieldEditor } from './ImageFieldEditor';
 
 const DEFAULT_HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
@@ -84,6 +88,12 @@ export function AdminDrawer({
   const [correctImage, setCorrectImage] = useState(DEFAULT_RIGTIG_IMG);
   const [wrongImage, setWrongImage] = useState(DEFAULT_FORKERT_IMG);
   const [nisseImage, setNisseImage] = useState('');
+  const [guessOptions, setGuessOptions] = useState<[string, string, string]>(['', '', '']);
+  const [taskAudioData, setTaskAudioData] = useState('');
+  const [taskAudioName, setTaskAudioName] = useState('');
+  const [taskAudioDirty, setTaskAudioDirty] = useState(false);
+  const [loadingTaskAudio, setLoadingTaskAudio] = useState(false);
+  const [hadExistingDoorAudio, setHadExistingDoorAudio] = useState(false);
 
   // Global content & images form state
   const [cfgTitle, setCfgTitle] = useState(config.title);
@@ -212,14 +222,58 @@ export function AdminDrawer({
     setCorrectImage(found.correctImage ?? DEFAULT_RIGTIG_IMG);
     setWrongImage(found.wrongImage ?? DEFAULT_FORKERT_IMG);
     setNisseImage(found.nisseImage ?? '');
+    setGuessOptions([
+      found.quizOptions[0] ?? '',
+      found.quizOptions[1] ?? '',
+      found.quizOptions[2] ?? '',
+    ]);
+    setTaskAudioName(found.taskAudioName ?? '');
     setIsDoorDirty(false);
     setManualWordOrderEdited(false);
 
     if (switchedDay) {
+      setTaskAudioData('');
+      setTaskAudioDirty(false);
+      setHadExistingDoorAudio(false);
       setSaveNotice(null);
       setSaveError(null);
     }
   }, [selectedDay, doors, open, isDoorDirty]);
+
+  useEffect(() => {
+    if (!open) return;
+    const found = doors.find((d) => d.day === selectedDay);
+    if (!found || (found.taskType !== 'guess_sound' && !found.taskAudioName)) {
+      setLoadingTaskAudio(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingTaskAudio(true);
+    void getDoorAudio(selectedDay)
+      .then((audioDoc) => {
+        if (cancelled) return;
+        if (audioDoc) {
+          setHadExistingDoorAudio(true);
+          if (!taskAudioDirty) {
+            setTaskAudioData(audioDoc.audioData);
+            setTaskAudioName(audioDoc.fileName || found.taskAudioName || '');
+          }
+        } else {
+          setHadExistingDoorAudio(false);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: admin can still re-upload audio
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTaskAudio(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedDay]);
 
   if (!open) return null;
 
@@ -243,6 +297,21 @@ export function AdminDrawer({
 
       if (taskType === 'true_false') {
         parsedOptions = parsedOptions.length >= 2 ? parsedOptions.slice(0, 2) : ['Sandt', 'Falsk'];
+      } else if (taskType === 'guess_sound') {
+        if (!taskAudioData.trim()) {
+          setSaveError(
+            'Upload venligst en lydfil (eller indsæt et lyd-link) til Gæt en lyd, før du gemmer.'
+          );
+          setSaving(false);
+          return;
+        }
+        const cleanedGuess = guessOptions.map((o) => o.trim()).filter(Boolean);
+        if (cleanedGuess.length < 3) {
+          setSaveError('Udfyld alle 3 svarmuligheder til Gæt en lyd, før du gemmer.');
+          setSaving(false);
+          return;
+        }
+        parsedOptions = cleanedGuess.slice(0, 3);
       } else if (taskType === 'word_order') {
         const firstSentence = parsedAnswers[0] ?? '';
         const hasSingleLineSentence =
@@ -272,7 +341,33 @@ export function AdminDrawer({
         }
       }
 
-      const maxOptionIdx = taskType === 'true_false' ? 1 : Math.max(0, parsedOptions.length - 1);
+      const maxOptionIdx =
+        taskType === 'true_false'
+          ? 1
+          : taskType === 'guess_sound'
+            ? 2
+            : Math.max(0, parsedOptions.length - 1);
+
+      const finalAudioName =
+        taskType === 'guess_sound'
+          ? taskAudioName.trim() || (taskAudioData.trim() ? 'Lydfil' : '')
+          : '';
+
+      if (taskAudioDirty) {
+        if (taskAudioData.trim()) {
+          await saveDoorAudio({
+            day: selectedDay,
+            audioData: taskAudioData,
+            fileName: finalAudioName,
+            ownerUid: current.ownerUid,
+          });
+          setHadExistingDoorAudio(true);
+        } else if (hadExistingDoorAudio) {
+          await deleteDoorAudio(selectedDay);
+          setHadExistingDoorAudio(false);
+        }
+        setTaskAudioDirty(false);
+      }
 
       await saveCalendarDoor({
         day: selectedDay,
@@ -293,11 +388,12 @@ export function AdminDrawer({
         correctImage,
         wrongImage,
         nisseImage,
+        taskAudioName: finalAudioName,
         ownerUid: current.ownerUid,
         allowedEmails: config.allowedEmails,
       });
       setIsDoorDirty(false);
-      setSaveNotice(`Låge ${selectedDay} (tekster og billeder) er gemt i databasen!`);
+      setSaveNotice(`Låge ${selectedDay} (tekster, lyd og billeder) er gemt i databasen!`);
     } catch (err) {
       setSaveError(formatSaveError(err));
     } finally {
@@ -645,6 +741,13 @@ export function AdminDrawer({
                         if (correctOptionIndex > 1) {
                           setCorrectOptionIndex(0);
                         }
+                      } else if (nextType === 'guess_sound') {
+                        if (correctOptionIndex > 2) {
+                          setCorrectOptionIndex(0);
+                        }
+                        if (!prompt.trim()) {
+                          setPrompt('Lyt godt efter! Tryk på knappen for at høre lyden og gæt hvad det er.');
+                        }
                       }
                       setIsDoorDirty(true);
                       setSaveNotice(null);
@@ -657,6 +760,7 @@ export function AdminDrawer({
                     <option value="fill_blank">Udfyld det manglende ord</option>
                     <option value="anagram">Bogstav-rod (gæt det blandede ord)</option>
                     <option value="quiz">Flervalgs-quiz</option>
+                    <option value="guess_sound">Gæt en lyd</option>
                     <option value="true_false">Sandt eller falsk</option>
                     <option value="hunt">Skattejagt i hjemmet</option>
                     <option value="kindness">Kærlig hygge-opgave</option>
@@ -723,7 +827,9 @@ export function AdminDrawer({
                           ? 'F.eks.: Drillenissen har rodet bogstaverne sammen — hvilket ord er det?'
                           : taskType === 'true_false'
                             ? 'F.eks.: Sandt eller falsk: Drillenissen elsker kold agurkesuppe mere end risengrød.'
-                            : undefined
+                            : taskType === 'guess_sound'
+                              ? 'F.eks.: Lyt godt efter! Tryk på knappen og gæt hvad det er for en lyd.'
+                              : undefined
                   }
                   onChange={(e) => {
                     setPrompt(e.target.value);
@@ -1006,6 +1112,83 @@ export function AdminDrawer({
                         >
                           {opt.label}
                         </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {taskType === 'guess_sound' && (
+                <div className="space-y-4">
+                  <AudioFieldEditor
+                    label={`Lydfil til låge ${selectedDay} (påkrævet til Gæt en lyd)`}
+                    helperText="Upload den lyd som spillerne skal gætte, og afprøv den direkte her."
+                    audioData={taskAudioData}
+                    fileName={taskAudioName}
+                    loading={loadingTaskAudio}
+                    onChange={(nextData, nextName) => {
+                      setTaskAudioData(nextData);
+                      setTaskAudioName(nextName);
+                      setTaskAudioDirty(true);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
+                  />
+
+                  <div className="bg-[#FDF4DC]/65 border border-[#C6923A]/60 rounded-2xl p-4 space-y-3">
+                    <div className="text-sm font-semibold text-[#143326]">
+                      3 svarmuligheder — markér hvilket svar der er rigtigt
+                    </div>
+
+                    {[0, 1, 2].map((idx) => {
+                      const isCorrect = correctOptionIndex === idx;
+                      return (
+                        <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <span className="w-8 h-8 rounded-lg bg-[#143326] text-[#FFFDF9] font-mono-tabular text-sm font-semibold flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              maxLength={120}
+                              value={guessOptions[idx]}
+                              placeholder={`Svarmulighed ${idx + 1}...`}
+                              onChange={(e) => {
+                                const next: [string, string, string] = [...guessOptions] as [
+                                  string,
+                                  string,
+                                  string,
+                                ];
+                                next[idx] = e.target.value;
+                                setGuessOptions(next);
+                                setIsDoorDirty(true);
+                                setSaveNotice(null);
+                                setSaveError(null);
+                              }}
+                              className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCorrectOptionIndex(idx);
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            className={`min-h-[46px] px-3.5 py-2 rounded-xl text-sm font-semibold border-2 transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
+                              isCorrect
+                                ? 'bg-[#143326] text-[#FFFDF9] border-[#143326]'
+                                : 'bg-[#FFFDF9] text-[#574942] border-[#E4D9C8] hover:border-[#C6923A]'
+                            }`}
+                          >
+                            {isCorrect && <Check className="w-4 h-4 shrink-0" />}
+                            <span>{isCorrect ? 'Rigtigt svar' : 'Vælg som rigtigt'}</span>
+                          </button>
+                        </div>
                       );
                     })}
                   </div>

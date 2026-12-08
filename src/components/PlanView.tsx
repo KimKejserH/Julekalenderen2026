@@ -37,6 +37,7 @@ const TASK_LABELS: Record<CalendarDoor['taskType'], string> = {
   true_false: 'Sandt eller falsk',
   hunt: 'Skattejagt',
   kindness: 'Hygge-opgave',
+  guess_sound: 'Gæt en lyd',
 };
 
 export function PlanView({

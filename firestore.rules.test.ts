@@ -16,4 +16,5 @@ export const DIRTY_DOZEN_TESTS = [
   { name: 'Invalid door ID path poisoning', expected: 'PERMISSION_DENIED' },
   { name: 'Oversized acceptedAnswers array (>10)', expected: 'PERMISSION_DENIED' },
   { name: 'Cross-user list scraping on /userProgress', expected: 'PERMISSION_DENIED' },
+  { name: 'Non-owner uploading or listing /doorAudio', expected: 'PERMISSION_DENIED' },
 ] as const;

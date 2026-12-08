@@ -130,12 +130,13 @@ service cloud.firestore {
           'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
           'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
           'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
+          'taskAudioName',
           'ownerUid', 'allowedEmails', 'updatedAt'
         ])
         && data.day is int && data.day >= 1 && data.day <= 24
         && isValidString(data.title, 1, 100)
         && isValidString(data.nisseMessage, 1, 1200)
-        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness']
+        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness', 'guess_sound']
         && isValidString(data.prompt, 1, 1200)
         && isValidStringList(data.acceptedAnswers, 10)
         && isValidStringList(data.quizOptions, 20)
@@ -150,8 +151,19 @@ service cloud.firestore {
         && (!('correctImage' in data) || isValidString(data.correctImage, 0, 200000))
         && (!('wrongImage' in data) || isValidString(data.wrongImage, 0, 200000))
         && (!('nisseImage' in data) || isValidString(data.nisseImage, 0, 200000))
+        && (!('taskAudioName' in data) || isValidString(data.taskAudioName, 0, 160))
         && isValidId(data.ownerUid)
         && isValidEmailList(data.allowedEmails, 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDoorAudio(data) {
+      return data.keys().hasAll(['day', 'audioData', 'fileName', 'ownerUid', 'updatedAt'])
+        && data.keys().hasOnly(['day', 'audioData', 'fileName', 'ownerUid', 'updatedAt'])
+        && data.day is int && data.day >= 1 && data.day <= 24
+        && isValidString(data.audioData, 1, 920000)
+        && isValidString(data.fileName, 0, 160)
+        && isValidId(data.ownerUid)
         && data.updatedAt is timestamp;
     }
 
@@ -340,7 +352,32 @@ service cloud.firestore {
             'acceptedAnswers', 'quizOptions', 'correctOptionIndex', 'hint',
             'ravenTask', 'ravenButtonLabel', 'hidingSpot', 'giftNote',
             'taskImage', 'revealImage', 'correctImage', 'wrongImage', 'nisseImage',
+            'taskAudioName',
             'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
+      }
+
+      match /doorAudio/{doorId} {
+        allow get: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarMember(calendarId);
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isValidDoorAudio(incoming())
+          && isCalendarOwner(calendarId)
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(calendarId)
+          && isValidDoorId(doorId)
+          && isValidDoorAudio(incoming())
+          && isCalendarOwner(calendarId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().day == existing().day
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'audioData', 'fileName', 'updatedAt'
           ]);
         allow delete: if isValidId(calendarId) && isValidDoorId(doorId) && isCalendarOwner(calendarId);
       }

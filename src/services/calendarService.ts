@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   serverTimestamp,
   setDoc,
@@ -20,6 +21,7 @@ import type {
   CalendarBackupPlan,
   CalendarConfig,
   CalendarDoor,
+  DoorAudio,
   DoorProgress,
   GalleryItem,
   StoryBlock,
@@ -31,6 +33,7 @@ import {
   userProgressDocId,
 } from '../utils/dateLock';
 import { sanitizeImageValue } from '../utils/imageHelper';
+import { sanitizeAudioValue } from '../utils/audioHelper';
 
 export async function initializeDefaultCalendar(user: User): Promise<void> {
   const exactEmail = (user.email ?? '').trim();
@@ -399,6 +402,68 @@ export async function saveCalendarDoor(
       error,
       OperationType.WRITE,
       `calendars/${CALENDAR_ID}/doors/${doorId}`
+    );
+  }
+}
+
+export async function getDoorAudio(day: number): Promise<DoorAudio | null> {
+  const doorId = doorIdFromDay(day);
+  const audioRef = doc(db, 'calendars', CALENDAR_ID, 'doorAudio', doorId);
+  try {
+    const snap = await getDoc(audioRef);
+    if (!snap.exists()) return null;
+    return snap.data() as DoorAudio;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.GET,
+      `calendars/${CALENDAR_ID}/doorAudio/${doorId}`
+    );
+  }
+}
+
+export async function saveDoorAudio(params: {
+  day: number;
+  audioData: string;
+  fileName: string;
+  ownerUid: string;
+}): Promise<void> {
+  const { day, audioData, fileName, ownerUid } = params;
+  const doorId = doorIdFromDay(day);
+  const audioRef = doc(db, 'calendars', CALENDAR_ID, 'doorAudio', doorId);
+  const cleanAudio = sanitizeAudioValue(audioData);
+  if (!cleanAudio) {
+    throw new Error('Ugyldig lydfil eller lyd-link.');
+  }
+  const cleanName = fileName.trim().slice(0, 160);
+
+  try {
+    await setDoc(audioRef, {
+      day: Math.min(24, Math.max(1, Math.round(day))),
+      audioData: cleanAudio,
+      fileName: cleanName,
+      ownerUid: ownerUid.slice(0, 128),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `calendars/${CALENDAR_ID}/doorAudio/${doorId}`
+    );
+  }
+}
+
+export async function deleteDoorAudio(day: number): Promise<void> {
+  const doorId = doorIdFromDay(day);
+  const audioRef = doc(db, 'calendars', CALENDAR_ID, 'doorAudio', doorId);
+  try {
+    await deleteDoc(audioRef);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `calendars/${CALENDAR_ID}/doorAudio/${doorId}`
     );
   }
 }

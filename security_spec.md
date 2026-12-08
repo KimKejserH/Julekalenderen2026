@@ -1,11 +1,11 @@
 # Security Specification: Drillenissen på spil
 
 ## 1. Data Invariants
-1. **Master Gate & Membership**: Every `doors/{doorId}`, `progress/{doorId}`, and `userProgress/{progressId}` document belongs to an existing `/calendars/{calendarId}` document. Only the bootstrapped admin (`kimkejserh@gmail.com` with `email_verified == true`), verified admins in `/admins/{uid}`, or verified Google users listed in `allowedEmails` can access calendar documents.
-2. **Admin-Only Door Configuration**: Only the calendar owner/admin may create, update, or delete `/calendars/{calendarId}` and `/calendars/{calendarId}/doors/{doorId}`. Allowed users can read doors and record only their own progress, never overwrite riddles or hiding spots.
+1. **Master Gate & Membership**: Every `doors/{doorId}`, `doorAudio/{doorId}`, `progress/{doorId}`, `userProgress/{progressId}`, and `userStates/{userId}` document belongs to an existing `/calendars/{calendarId}` document. Only the bootstrapped admin (`kimkejserh@gmail.com` with `email_verified == true`), verified admins in `/admins/{uid}`, or verified Google users listed in `allowedEmails` can access calendar documents.
+2. **Admin-Only Door & Audio Configuration**: Only the calendar owner/admin may create, update, or delete `/calendars/{calendarId}`, `/calendars/{calendarId}/doors/{doorId}`, and `/calendars/{calendarId}/doorAudio/{doorId}`. Allowed users can read doors and fetch individual `doorAudio` clips (`get` only, no `list`), and record only their own progress, never overwrite riddles, audio clips, or hiding spots.
 3. **Per-User Progress Isolation & Terminal State Locking**: Progress documents in `userProgress/{progressId}` are strictly keyed by `{uid}_day_{dd}` and bound to `uid == request.auth.uid`. One user cannot read, list, create, or overwrite another user's progress document. Once `solved: true` is reached, non-admin users cannot reverse `solved`, `uid`, `solvedByUid`, or `openedDateKey`.
 4. **Temporal & Identity Integrity**: All `createdAt`, `updatedAt`, and `solvedAt` timestamps must equal `request.time`. `ownerUid`, `uid`, and `createdAt` are immutable after creation.
-5. **Bounded Payloads & Path Hardening**: Every document ID matches `^[a-zA-Z0-9_\\-]+$` (and `day_01`..`day_24` for doors/progress, `{uid}_day_01`..`{uid}_day_24` for `userProgress`). Every string has explicit `.size()` bounds and every array has `.size() <= MAX` bounds.
+5. **Bounded Payloads & Path Hardening**: Every document ID matches `^[a-zA-Z0-9_\\-]+$` (and `day_01`..`day_24` for doors/doorAudio/progress, `{uid}_day_01`..`{uid}_day_24` for `userProgress`). Every string has explicit `.size()` bounds (including `audioData <= 920000`) and every array has `.size() <= MAX` bounds.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Read/Write**: `auth = null` attempting `get` or `write` on `/calendars/jul2026/doors/day_01` -> `PERMISSION_DENIED`.
