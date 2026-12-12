@@ -9,6 +9,7 @@ import {
   Edit3,
   Images,
   KeyRound,
+  LayoutGrid,
   Lock,
   LogOut,
   Menu,
@@ -71,7 +72,34 @@ import {
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
 const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
-const APP_VERSION = '1.4';
+const RESTARTED_DOORS_KEY_PREFIX = 'drillenissen_restarted_doors_v1_';
+const APP_VERSION = '1.5';
+
+function readRestartedDoorsCache(uid: string): Record<number, boolean> {
+  try {
+    const raw = window.localStorage.getItem(`${RESTARTED_DOORS_KEY_PREFIX}${uid}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<number, boolean> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const day = Number(k);
+      if (Number.isInteger(day) && day >= 1 && day <= 24 && v === true) {
+        out[day] = true;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeRestartedDoorsCache(uid: string, map: Record<number, boolean>): void {
+  try {
+    window.localStorage.setItem(`${RESTARTED_DOORS_KEY_PREFIX}${uid}`, JSON.stringify(map));
+  } catch {
+    // Ignore localStorage access errors
+  }
+}
 
 function readStartedCalendarCache(uid: string): boolean {
   try {
@@ -172,6 +200,8 @@ export default function App() {
   const [testProgressMap, setTestProgressMap] = useState<Record<number, DoorProgress>>({});
   const [heroImgError, setHeroImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showPastDoors, setShowPastDoors] = useState(false);
+  const [restartedDoors, setRestartedDoors] = useState<Record<number, boolean>>({});
   const [danishClockTick, setDanishClockTick] = useState(() => Date.now());
   const [publicFrontpage, setPublicFrontpage] = useState<PublicFrontpage | null>(() =>
     readFrontpageCache()
@@ -183,6 +213,15 @@ export default function App() {
   useEffect(() => {
     setHeroImgError(false);
   }, [config?.heroImage, publicFrontpage?.heroImage]);
+
+  useEffect(() => {
+    if (!user) {
+      setRestartedDoors({});
+      setShowPastDoors(false);
+      return;
+    }
+    setRestartedDoors(readRestartedDoorsCache(user.uid));
+  }, [user?.uid]);
 
   const introCheckReady =
     Boolean(user && readStartedCalendarCache(user.uid)) ||
@@ -775,7 +814,19 @@ export default function App() {
     setTestProgressMap({});
   };
 
-  const effectiveProgressMap = isAdminUnlocked ? testProgressMap : progressMap;
+  const effectiveProgressMap = useMemo(() => {
+    if (isAdminUnlocked) return testProgressMap;
+    const next: Record<number, DoorProgress> = { ...progressMap };
+    for (const [dayKey, isRestarted] of Object.entries(restartedDoors)) {
+      if (isRestarted) {
+        const dayNum = Number(dayKey);
+        if (next[dayNum]?.solved) {
+          delete next[dayNum];
+        }
+      }
+    }
+    return next;
+  }, [isAdminUnlocked, testProgressMap, progressMap, restartedDoors]);
 
   const effectiveDoors = useMemo(() => {
     if (doors.length > 0) return doors;
@@ -806,20 +857,40 @@ export default function App() {
     const map: Record<number, ReturnType<typeof getDoorAvailability>> = {};
     const lockMode = config?.dailyLockMode ?? 'strict_daily';
     for (let day = 1; day <= 24; day++) {
-      map[day] = getDoorAvailability({
+      const base = getDoorAvailability({
         day,
         dailyLockMode: lockMode,
         progressMap: effectiveProgressMap,
         simulatedDay: isAdminUnlocked ? simulatedDay : null,
       });
+      if (!isAdminUnlocked && restartedDoors[day] && progressMap[day]?.solved) {
+        map[day] = {
+          canOpen: true,
+          status: 'available',
+          reason: 'Prøver lågen forfra',
+        };
+      } else {
+        map[day] = base;
+      }
     }
     return map;
-  }, [config?.dailyLockMode, effectiveProgressMap, isAdminUnlocked, simulatedDay, danishClockTick]);
+  }, [
+    config?.dailyLockMode,
+    effectiveProgressMap,
+    progressMap,
+    restartedDoors,
+    isAdminUnlocked,
+    simulatedDay,
+    danishClockTick,
+  ]);
 
   const visibleDoors = useMemo(() => {
     if (isAdminUnlocked) return effectiveDoors;
+    if (showPastDoors) {
+      return effectiveDoors.filter((d) => d.day <= currentVisibleDoorDay);
+    }
     return effectiveDoors.filter((d) => d.day === currentVisibleDoorDay);
-  }, [effectiveDoors, isAdminUnlocked, currentVisibleDoorDay]);
+  }, [effectiveDoors, isAdminUnlocked, showPastDoors, currentVisibleDoorDay]);
 
   const activeDoor = useMemo(
     () => effectiveDoors.find((d) => d.day === activeDoorDay) ?? null,
@@ -1080,16 +1151,48 @@ export default function App() {
               <div className="p-4 flex-1 flex flex-col gap-2.5">
                 <button
                   type="button"
-                  onClick={() => navigateTo('calendar')}
+                  onClick={() => {
+                    setShowPastDoors(false);
+                    navigateTo('calendar');
+                  }}
                   className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
-                    route === 'calendar'
+                    route === 'calendar' && !showPastDoors
                       ? 'bg-[#143326] text-[#FFFDF9]'
                       : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
                   }`}
                 >
                   <Calendar className="w-5 h-5 shrink-0" />
-                  <span>Kalender (24 låger)</span>
+                  <span>{isAdminUnlocked ? 'Kalender (24 låger)' : `Dagens låge (${currentVisibleDoorDay}. dec)`}</span>
                 </button>
+
+                {!isAdminUnlocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (route !== 'calendar') {
+                        setShowPastDoors(true);
+                        navigateTo('calendar');
+                      } else {
+                        setShowPastDoors((prev) => !prev);
+                        setMobileMenuOpen(false);
+                      }
+                    }}
+                    className={`w-full min-h-[50px] px-4 py-3 rounded-xl text-left text-base font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                      route === 'calendar' && showPastDoors
+                        ? 'bg-[#143326] text-[#FFFDF9]'
+                        : 'bg-[#F8F4EC] text-[#221A17] hover:border-[#C6923A] border border-[#E4D9C8]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-5 h-5 shrink-0" />
+                    <span className="leading-snug">
+                      {route === 'calendar' && showPastDoors
+                        ? `Vis kun dagens låge (${currentVisibleDoorDay}. dec)`
+                        : currentVisibleDoorDay > 1
+                          ? `Se alle låger til i dag (1.–${currentVisibleDoorDay}. dec)`
+                          : 'Se alle låger til i dag (1. dec)'}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1364,25 +1467,45 @@ export default function App() {
               </motion.section>
             );
 
+            const showDoorGrid = isAdminUnlocked || showPastDoors;
+
             const doorsSection = (
               <section
-                aria-label={isAdminUnlocked ? 'De 24 julekalender-låger' : 'Dagens julekalender-låge'}
+                aria-label={
+                  isAdminUnlocked
+                    ? 'De 24 julekalender-låger'
+                    : showPastDoors
+                      ? `Julekalender-låger fra 1. til ${currentVisibleDoorDay}. december`
+                      : 'Dagens julekalender-låge'
+                }
                 className="space-y-4"
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
                   <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#FFFDF9] drop-shadow-xs break-words">
                     {isAdminUnlocked
                       ? config.doorsHeading || 'December-lågerne'
-                      : 'Dagens låge'}
+                      : showPastDoors
+                        ? currentVisibleDoorDay > 1
+                          ? `Låger til og med ${currentVisibleDoorDay}. december`
+                          : '1. december'
+                        : 'Dagens låge'}
                   </h2>
-                  {isAdminUnlocked && (
+                  {isAdminUnlocked ? (
                     <span className="text-sm text-[#F3E7CF]">
                       {config.doorsSubheading || 'Tryk på en låge for at se dagens opgave'}
                     </span>
-                  )}
+                  ) : showPastDoors ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowPastDoors(false)}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FFFDF9]/15 border border-[#F2C964]/70 text-sm font-semibold text-[#FFFDF9] hover:bg-[#FFFDF9]/25 transition-colors cursor-pointer"
+                    >
+                      Vis kun dagens låge ({currentVisibleDoorDay}. dec)
+                    </button>
+                  ) : null}
                 </div>
 
-                {isAdminUnlocked ? (
+                {showDoorGrid ? (
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 landscape-door-grid gap-2.5 sm:gap-4">
                     {visibleDoors.map((door) => {
                       const availability = availabilities[door.day];
@@ -1437,7 +1560,11 @@ export default function App() {
                           </div>
 
                           <div className="w-full text-center text-xs sm:text-sm font-semibold truncate">
-                            {isSolved ? 'Fundet' : `${door.day}. dec`}
+                            {isSolved
+                              ? 'Fundet'
+                              : !isAdminUnlocked && door.day === currentVisibleDoorDay
+                                ? `${door.day}. dec · I dag`
+                                : `${door.day}. dec`}
                           </div>
                         </button>
                       );
@@ -1623,6 +1750,13 @@ export default function App() {
               return next;
             });
           }}
+          onRestartDoor={(day) => {
+            setRestartedDoors((prev) => {
+              const next = { ...prev, [day]: true };
+              writeRestartedDoorsCache(user.uid, next);
+              return next;
+            });
+          }}
           onClose={() => setActiveDoorDay(null)}
           onSolveDoor={async (day, ravenHelped) => {
             const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
@@ -1641,14 +1775,24 @@ export default function App() {
               }));
               return;
             }
-            await markDoorSolved({
-              day,
-              user,
-              config,
-              existingProgress: userProgressMap[day] ?? legacyProgressMap[day],
-              effectiveDateKey,
-              ravenHelped: Boolean(progressMap[day]?.ravenHelped || ravenHelped),
-            });
+            if (restartedDoors[day]) {
+              setRestartedDoors((prev) => {
+                const next = { ...prev };
+                delete next[day];
+                writeRestartedDoorsCache(user.uid, next);
+                return next;
+              });
+            }
+            if (!progressMap[day]?.solved) {
+              await markDoorSolved({
+                day,
+                user,
+                config,
+                existingProgress: userProgressMap[day] ?? legacyProgressMap[day],
+                effectiveDateKey,
+                ravenHelped: Boolean(progressMap[day]?.ravenHelped || ravenHelped),
+              });
+            }
           }}
         />
 

@@ -10,6 +10,7 @@ import {
   MapPin,
   Pause,
   Play,
+  RotateCcw,
   Volume2,
   X,
 } from 'lucide-react';
@@ -47,6 +48,7 @@ interface DoorSheetProps {
   isAdminUnlocked?: boolean;
   onEditDoor?: (day: number) => void;
   onResetTestDoor?: (day: number) => void;
+  onRestartDoor?: (day: number) => void;
   onClose: () => void;
   onSolveDoor: (day: number, ravenHelped: boolean) => Promise<void>;
 }
@@ -79,6 +81,7 @@ export function DoorSheet({
   isAdminUnlocked = false,
   onEditDoor,
   onResetTestDoor,
+  onRestartDoor,
   onClose,
   onSolveDoor,
 }: DoorSheetProps) {
@@ -639,10 +642,13 @@ export function DoorSheet({
                       Luk og find gaven
                     </button>
 
-                    {isAdminUnlocked && onResetTestDoor && (
+                    {(onRestartDoor || (isAdminUnlocked && onResetTestDoor)) && (
                       <button
                         type="button"
                         onClick={() => {
+                          unlockChristmasAudio();
+                          preloadCorrectAnswerSound();
+                          preloadWrongAnswerSound();
                           setRiddleInput('');
                           setSelectedQuizIdx(null);
                           setFeedback(null);
@@ -650,11 +656,19 @@ export function DoorSheet({
                           setWrongImgError(false);
                           setShowHint(false);
                           setShowExactSpot(false);
-                          onResetTestDoor(door.day);
+                          scrollSheetToTop();
+                          if (isAdminUnlocked && onResetTestDoor) {
+                            onResetTestDoor(door.day);
+                          } else {
+                            onRestartDoor?.(door.day);
+                          }
                         }}
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#F8F4EC] text-sm font-semibold text-[#143326] hover:border-[#A61C24] transition-colors cursor-pointer"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E4D9C8] bg-[#F8F4EC] text-sm font-semibold text-[#143326] hover:border-[#A61C24] transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        Prøv låge {door.day} forfra (nulstil test)
+                        <RotateCcw className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isAdminUnlocked ? 'Start forfra (nulstil test)' : 'Start forfra'}
+                        </span>
                       </button>
                     )}
                   </div>
