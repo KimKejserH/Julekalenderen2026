@@ -1,212 +1,222 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
-  ImagePlus,
+  Edit3,
   Images,
   KeyRound,
-  Link2,
   Lock,
-  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
-import type { CalendarConfig, GalleryItem } from '../types/calendar';
-import {
-  addGalleryItems,
-  deleteGalleryItem,
-  updateGalleryItemCaption,
-} from '../services/calendarService';
-import { compressImageFile } from '../utils/imageHelper';
+import type {
+  CalendarConfig,
+  CalendarDoor,
+  DoorProgress,
+  GalleryItem,
+  StoryBlock,
+} from '../types/calendar';
+import { DEFAULT_FORKERT_IMG, DEFAULT_RIGTIG_IMG } from '../data/defaultDoors';
+import { deleteGalleryItem } from '../services/calendarService';
 import { JulehjerteMark } from './DanishDecor';
+
+interface GalleryDisplayItem {
+  id: string;
+  image: string;
+  caption: string;
+  legacyItemId?: string;
+}
 
 interface GalleryViewProps {
   config: CalendarConfig;
+  doors: CalendarDoor[];
+  storyBlocks: StoryBlock[];
   galleryItems: GalleryItem[];
+  progressMap: Record<number, DoorProgress>;
+  currentVisibleDoorDay: number;
   isLocked: boolean;
   isAdminUnlocked: boolean;
   isOwnerOrAdmin: boolean;
-  autoOpenUploader?: boolean;
-  onAutoOpenConsumed?: () => void;
+  onOpenWorkshop?: () => void;
   onRequestAdminUnlockForGallery: () => void;
   onBackToCalendar: () => void;
 }
 
 export function GalleryView({
   config,
+  doors,
+  storyBlocks,
   galleryItems,
+  progressMap,
+  currentVisibleDoorDay,
   isLocked,
   isAdminUnlocked,
   isOwnerOrAdmin,
-  autoOpenUploader = false,
-  onAutoOpenConsumed,
+  onOpenWorkshop,
   onRequestAdminUnlockForGallery,
   onBackToCalendar,
 }: GalleryViewProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
 
-  const [managing, setManaging] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [urlInput, setUrlInput] = useState('');
-  const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (autoOpenUploader && isAdminUnlocked) {
-      setManaging(true);
-      onAutoOpenConsumed?.();
-    }
-  }, [autoOpenUploader, isAdminUnlocked, onAutoOpenConsumed]);
+  const displayItems = useMemo<GalleryDisplayItem[]>(() => {
+    if (isLocked) return [];
 
-  useEffect(() => {
-    const nextDrafts: Record<string, string> = {};
-    galleryItems.forEach((item) => {
-      nextDrafts[item.id] = item.caption;
+    const items: GalleryDisplayItem[] = [];
+    const seenImages = new Set<string>();
+    const stockDefaultImages = new Set<string>([
+      DEFAULT_RIGTIG_IMG,
+      DEFAULT_FORKERT_IMG,
+    ]);
+
+    const addImage = (
+      id: string,
+      rawImage: string | undefined,
+      caption: string,
+      options?: { allowStockDefault?: boolean; legacyItemId?: string }
+    ) => {
+      const clean = (rawImage ?? '').trim();
+      if (!clean) return;
+      if (!options?.allowStockDefault && stockDefaultImages.has(clean)) return;
+      if (seenImages.has(clean)) return;
+      seenImages.add(clean);
+      items.push({
+        id,
+        image: clean,
+        caption,
+        legacyItemId: options?.legacyItemId,
+      });
+    };
+
+    // 1. Frontpage hero image (if uploaded/custom)
+    addImage('config-hero', config.heroImage, 'Forsidebillede');
+
+    // 2. Story blocks in order
+    const sortedStory = [...storyBlocks].sort((a, b) => a.order - b.order);
+    sortedStory.forEach((block, idx) => {
+      addImage(
+        `story-${block.id || idx}`,
+        block.image,
+        block.heading.trim()
+          ? `Historien · ${block.heading.trim()}`
+          : 'Historien om Rudolfus'
+      );
     });
-    setCaptionDrafts(nextDrafts);
-  }, [galleryItems]);
 
-  // Clamp or close lightbox if items are removed
+    // 3. Doors 1-24 in chronological order
+    const sortedDoors = [...doors].sort((a, b) => a.day - b.day);
+    sortedDoors.forEach((door) => {
+      if (!isAdminUnlocked && door.day > currentVisibleDoorDay) {
+        return;
+      }
+
+      const baseLabel = `Låge ${door.day} · ${door.title}`;
+      addImage(`door-${door.day}-nisse`, door.nisseImage, `${baseLabel} (Hilsen)`);
+      addImage(`door-${door.day}-task`, door.taskImage, `${baseLabel} (Opgave)`);
+
+      const canShowRevealAndFeedback =
+        isAdminUnlocked ||
+        door.day < currentVisibleDoorDay ||
+        Boolean(progressMap[door.day]?.solved);
+
+      if (canShowRevealAndFeedback) {
+        addImage(
+          `door-${door.day}-reveal`,
+          door.revealImage,
+          `${baseLabel} (Gave & gemmested)`
+        );
+        addImage(`door-${door.day}-correct`, door.correctImage, baseLabel);
+        addImage(`door-${door.day}-wrong`, door.wrongImage, baseLabel);
+      }
+    });
+
+    // 4. General calendar images (if uploaded/custom)
+    addImage(
+      'config-default-gift',
+      config.defaultGiftImage,
+      'Standard gavebillede'
+    );
+    addImage(
+      'config-default-raven',
+      config.defaultRavenImage,
+      `${config.helperName || 'Raven'}s hjælpebillede`
+    );
+    addImage(
+      'config-default-correct',
+      config.defaultCorrectImage,
+      'Standard rigtigt gættet-billede'
+    );
+    addImage(
+      'config-default-wrong',
+      config.defaultWrongImage,
+      'Standard forkert gæt-billede'
+    );
+
+    // 5. Any previously stored manual gallery items (deduplicated)
+    const sortedLegacy = [...galleryItems].sort((a, b) => a.order - b.order);
+    sortedLegacy.forEach((item) => {
+      addImage(
+        `legacy-${item.id}`,
+        item.image,
+        item.caption.trim() || 'Julebillede',
+        { allowStockDefault: true, legacyItemId: item.id }
+      );
+    });
+
+    return items;
+  }, [
+    isLocked,
+    config,
+    storyBlocks,
+    doors,
+    galleryItems,
+    isAdminUnlocked,
+    currentVisibleDoorDay,
+    progressMap,
+  ]);
+
+  // Clamp or close lightbox if items change
   useEffect(() => {
     if (lightboxIndex === null) return;
-    if (galleryItems.length === 0) {
+    if (displayItems.length === 0) {
       setLightboxIndex(null);
-    } else if (lightboxIndex >= galleryItems.length) {
-      setLightboxIndex(galleryItems.length - 1);
+    } else if (lightboxIndex >= displayItems.length) {
+      setLightboxIndex(displayItems.length - 1);
     }
-  }, [galleryItems.length, lightboxIndex]);
+  }, [displayItems.length, lightboxIndex]);
 
   // Keyboard navigation in slideshow
   useEffect(() => {
-    if (lightboxIndex === null || galleryItems.length === 0) return;
+    if (lightboxIndex === null || displayItems.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setLightboxIndex(null);
       } else if (e.key === 'ArrowRight') {
         setLightboxIndex((prev) =>
-          prev === null ? 0 : (prev + 1) % galleryItems.length
+          prev === null ? 0 : (prev + 1) % displayItems.length
         );
       } else if (e.key === 'ArrowLeft') {
         setLightboxIndex((prev) =>
-          prev === null ? 0 : (prev - 1 + galleryItems.length) % galleryItems.length
+          prev === null ? 0 : (prev - 1 + displayItems.length) % displayItems.length
         );
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, galleryItems.length]);
+  }, [lightboxIndex, displayItems.length]);
 
-  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
-
-    setUploading(true);
-    setNotice(null);
-    setErrorMsg(null);
-    try {
-      const compressedItems: Array<{ image: string; caption: string }> = [];
-      for (const file of files) {
-        const dataUrl = await compressImageFile(file);
-        compressedItems.push({ image: dataUrl, caption: '' });
-      }
-
-      const maxOrder = galleryItems.reduce(
-        (max, item) => Math.max(max, item.order),
-        -1
-      );
-      let nextOrder = maxOrder + 1;
-
-      // Upload in chunks of 5 to stay well under Firestore single-batch limits
-      for (let i = 0; i < compressedItems.length; i += 5) {
-        const chunk = compressedItems.slice(i, i + 5);
-        await addGalleryItems({
-          config,
-          items: chunk,
-          startOrder: nextOrder,
-        });
-        nextOrder += chunk.length;
-      }
-
-      setNotice(
-        compressedItems.length === 1
-          ? '1 billede er uploadet til galleriet!'
-          : `${compressedItems.length} billeder er uploadet til galleriet!`
-      );
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Kunne ikke uploade billederne. Prøv igen.'
-      );
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleAddUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = urlInput.trim();
-    if (
-      !trimmed.startsWith('https://') &&
-      !trimmed.startsWith('http://') &&
-      !trimmed.startsWith('/')
-    ) {
-      setErrorMsg('Billed-linket skal starte med https:// eller http://');
-      return;
-    }
-
-    setUploading(true);
-    setNotice(null);
-    setErrorMsg(null);
-    try {
-      const maxOrder = galleryItems.reduce(
-        (max, item) => Math.max(max, item.order),
-        -1
-      );
-      await addGalleryItems({
-        config,
-        items: [{ image: trimmed, caption: '' }],
-        startOrder: maxOrder + 1,
-      });
-      setUrlInput('');
-      setNotice('Billedet er tilføjet til galleriet!');
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Kunne ikke gemme billedet.'
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleSaveCaption = async (item: GalleryItem) => {
-    const nextCaption = captionDrafts[item.id] ?? '';
-    if (nextCaption.trim() === item.caption.trim()) return;
-    setErrorMsg(null);
-    try {
-      await updateGalleryItemCaption(item, nextCaption);
-      setNotice('Billedtekst er gemt.');
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Kunne ikke gemme billedteksten.'
-      );
-    }
-  };
-
-  const handleDelete = async (itemId: string) => {
+  const handleDeleteLegacyItem = async (itemId: string) => {
     setErrorMsg(null);
     setNotice(null);
     try {
       await deleteGalleryItem(itemId);
-      setNotice('Billedet er fjernet fra galleriet.');
+      setNotice('Det tidligere galleri-billede er fjernet.');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Kunne ikke slette billedet.'
@@ -215,22 +225,22 @@ export function GalleryView({
   };
 
   const goPrev = () => {
-    if (galleryItems.length === 0) return;
+    if (displayItems.length === 0) return;
     setLightboxIndex((prev) =>
-      prev === null ? 0 : (prev - 1 + galleryItems.length) % galleryItems.length
+      prev === null ? 0 : (prev - 1 + displayItems.length) % displayItems.length
     );
   };
 
   const goNext = () => {
-    if (galleryItems.length === 0) return;
+    if (displayItems.length === 0) return;
     setLightboxIndex((prev) =>
-      prev === null ? 0 : (prev + 1) % galleryItems.length
+      prev === null ? 0 : (prev + 1) % displayItems.length
     );
   };
 
   const activeSlide =
-    lightboxIndex !== null && galleryItems[lightboxIndex]
-      ? galleryItems[lightboxIndex]
+    lightboxIndex !== null && displayItems[lightboxIndex]
+      ? displayItems[lightboxIndex]
       : null;
 
   return (
@@ -254,19 +264,22 @@ export function GalleryView({
                 if (!isAdminUnlocked) {
                   onRequestAdminUnlockForGallery();
                 } else {
-                  setManaging((prev) => !prev);
+                  onOpenWorkshop?.();
                 }
               }}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] inline-flex items-center gap-2 cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4 shrink-0" />
-              <span>
-                {!isAdminUnlocked
-                  ? 'Upload billeder (Nisseværksted)'
-                  : managing
-                    ? 'Færdig med redigering'
-                    : 'Upload & administrér billeder'}
-              </span>
+              {isAdminUnlocked ? (
+                <>
+                  <Edit3 className="w-4 h-4 shrink-0" />
+                  <span>Redigér låger & billeder</span>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>Åbn galleri (Nisseværksted)</span>
+                </>
+              )}
             </button>
           )}
         </div>
@@ -277,19 +290,26 @@ export function GalleryView({
         </div>
 
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] leading-tight">
-            Galleri
-          </h1>
+          <div className="space-y-1">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#B91C22] leading-tight">
+              Galleri
+            </h1>
+            {!isLocked && (
+              <p className="text-sm sm:text-base text-[#574942]">
+                Alle billeder fra lågerne, historien og forsiden samles automatisk her.
+              </p>
+            )}
+          </div>
           {isLocked ? (
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#64748B]">
               <Lock className="w-4 h-4 shrink-0" />
               <span>Låst indtil 20. december</span>
             </span>
           ) : (
-            galleryItems.length > 0 && (
+            displayItems.length > 0 && (
               <span className="text-sm font-medium text-[#6B5A50]">
-                {galleryItems.length}{' '}
-                {galleryItems.length === 1 ? 'billede' : 'billeder'} · Tryk på et
+                {displayItems.length}{' '}
+                {displayItems.length === 1 ? 'billede' : 'billeder'} · Tryk på et
                 billede for slideshow
               </span>
             )
@@ -333,297 +353,226 @@ export function GalleryView({
         </div>
       ) : (
         <>
+          {notice && (
+            <div className="flex items-center gap-2 text-base font-medium text-[#143326] bg-[#FDF4DC] border-2 border-[#F2C964] rounded-2xl px-4 py-3 shadow-sm">
+              <Check className="w-5 h-5 shrink-0" />
+              <span>{notice}</span>
+            </div>
+          )}
 
-      {notice && (
-        <div className="flex items-center gap-2 text-base font-medium text-[#143326] bg-[#FDF4DC] border-2 border-[#F2C964] rounded-2xl px-4 py-3 shadow-sm">
-          <Check className="w-5 h-5 shrink-0" />
-          <span>{notice}</span>
-        </div>
-      )}
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 text-base font-medium text-[#A61C24] bg-[#FFFDF9] border-2 border-[#A61C24]/45 rounded-2xl px-4 py-3 shadow-sm break-words"
+            >
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 text-base font-medium text-[#A61C24] bg-[#FFFDF9] border-2 border-[#A61C24]/45 rounded-2xl px-4 py-3 shadow-sm break-words"
-        >
-          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+          {/* Gallery Mesh */}
+          {displayItems.length > 0 ? (
+            <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-4 sm:p-6 shadow-xl">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+                {displayItems.map((item, idx) => (
+                  <div key={item.id} className="flex flex-col gap-2 min-w-0">
+                    <div className="relative group aspect-square rounded-2xl overflow-hidden border-2 border-[#F2C964]/70 bg-[#FAF4E8] shadow-sm">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        aria-label={
+                          item.caption
+                            ? `Åbn billede ${idx + 1}: ${item.caption}`
+                            : `Åbn billede ${idx + 1} i slideshow`
+                        }
+                        className="w-full h-full block cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6242C]"
+                      >
+                        <img
+                          src={item.image}
+                          alt={item.caption || `Galleri-billede ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        />
+                        {item.caption && (
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2.5 py-2 text-left">
+                            <span className="block text-xs sm:text-sm font-medium text-[#FFFDF9] truncate">
+                              {item.caption}
+                            </span>
+                          </div>
+                        )}
+                      </button>
 
-      {/* Upload & Manage Panel (visible for unlocked admin) */}
-      {isAdminUnlocked && managing && (
-        <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#143326]">
-                Upload billeder til galleriet
+                      {isAdminUnlocked && item.legacyItemId && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteLegacyItem(item.legacyItemId!)}
+                          aria-label={`Fjern gammelt galleribillede ${idx + 1}`}
+                          title="Fjern manuelt uploadet galleribillede"
+                          className="absolute top-2 right-2 min-h-[36px] min-w-[36px] rounded-xl bg-[#A61C24] text-white border border-white/40 shadow-md flex items-center justify-center hover:bg-[#8C151C] cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-6 sm:p-10 text-center space-y-4 shadow-xl">
+              <JulehjerteMark className="w-10 h-10 mx-auto" />
+              <h2 className="font-display text-2xl font-semibold text-[#143326]">
+                Ingen uploadede billeder i galleriet endnu
               </h2>
-              <p className="text-sm text-[#574942] mt-0.5">
-                Du kan vælge ét eller flere billeder på én gang fra telefon eller computer.
+              <p className="text-base text-[#574942] max-w-md mx-auto leading-relaxed">
+                {isAdminUnlocked || isOwnerOrAdmin
+                  ? 'Billeder, du uploader på lågerne, i historien eller på forsiden, bliver automatisk vist her.'
+                  : 'Her kommer alle de hyggelige julebilleder fra lågerne og historien, når de åbner.'}
               </p>
-            </div>
-
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer shadow-md"
-            >
-              <ImagePlus className="w-5 h-5 shrink-0" />
-              <span>{uploading ? 'Uploader...' : 'Vælg billeder og upload'}</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleFilesSelected}
-              className="hidden"
-            />
-          </div>
-
-          <form onSubmit={handleAddUrl} className="flex flex-col sm:flex-row gap-2.5 pt-1">
-            <div className="relative flex-1 min-w-0">
-              <input
-                type="url"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Eller indsæt et billed-link (https://...)"
-                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={uploading || !urlInput.trim()}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
-            >
-              <Link2 className="w-4 h-4" />
-              <span>Tilføj link</span>
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Gallery Mesh */}
-      {galleryItems.length > 0 ? (
-        <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-4 sm:p-6 shadow-xl">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-            {galleryItems.map((item, idx) => (
-              <div key={item.id} className="flex flex-col gap-2 min-w-0">
-                <div className="relative group aspect-square rounded-2xl overflow-hidden border-2 border-[#F2C964]/70 bg-[#FAF4E8] shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(idx)}
-                    aria-label={
-                      item.caption
-                        ? `Åbn billede ${idx + 1}: ${item.caption}`
-                        : `Åbn billede ${idx + 1} i slideshow`
+              {(isAdminUnlocked || isOwnerOrAdmin) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isAdminUnlocked) {
+                      onRequestAdminUnlockForGallery();
+                    } else {
+                      onOpenWorkshop?.();
                     }
-                    className="w-full h-full block cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6242C]"
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.caption || `Galleri-billede ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                    />
-                    {item.caption && (
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-2.5 py-2 text-left">
-                        <span className="block text-xs sm:text-sm font-medium text-[#FFFDF9] truncate">
-                          {item.caption}
-                        </span>
-                      </div>
-                    )}
-                  </button>
+                  }}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] inline-flex items-center gap-2 cursor-pointer shadow-md"
+                >
+                  <Edit3 className="w-5 h-5" />
+                  <span>Redigér låger i Nisseværkstedet</span>
+                </button>
+              )}
+            </div>
+          )}
 
-                  {isAdminUnlocked && managing && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(item.id)}
-                      aria-label={`Slet billede ${idx + 1}`}
-                      className="absolute top-2 right-2 min-h-[38px] min-w-[38px] rounded-xl bg-[#A61C24] text-white border border-white/40 shadow-md flex items-center justify-center hover:bg-[#8C151C] cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+          {/* Fullscreen Slideshow Lightbox */}
+          {activeSlide && lightboxIndex !== null && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Galleri slideshow"
+              className="fixed inset-0 z-50 bg-[#091A30]/95 backdrop-blur-sm flex flex-col justify-between p-3 sm:p-6 overflow-hidden"
+              onClick={() => setLightboxIndex(null)}
+              onTouchStart={(e) => {
+                touchStartXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                const startX = touchStartXRef.current;
+                const endX = e.changedTouches[0]?.clientX ?? null;
+                touchStartXRef.current = null;
+                if (startX === null || endX === null) return;
+                const delta = endX - startX;
+                if (Math.abs(delta) > 45) {
+                  if (delta < 0) goNext();
+                  else goPrev();
+                }
+              }}
+            >
+              {/* Top bar */}
+              <div
+                className="flex items-center justify-between gap-3 text-[#FFFDF9] shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="min-w-0 flex items-center gap-3">
+                  <span className="font-mono-tabular text-sm sm:text-base font-semibold px-3 py-1 rounded-full bg-white/15 border border-white/25 shrink-0">
+                    {lightboxIndex + 1} / {displayItems.length}
+                  </span>
+                  {activeSlide.caption && (
+                    <span className="text-sm sm:text-base text-[#F3E7CF] truncate">
+                      {activeSlide.caption}
+                    </span>
                   )}
                 </div>
 
-                {isAdminUnlocked && managing && (
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={captionDrafts[item.id] ?? ''}
-                    placeholder="Valgfri billedtekst..."
-                    onChange={(e) =>
-                      setCaptionDrafts((prev) => ({
-                        ...prev,
-                        [item.id]: e.target.value,
-                      }))
-                    }
-                    onBlur={() => void handleSaveCaption(item)}
-                    className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-sm text-[#221A17]"
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(null)}
+                  aria-label="Luk slideshow"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 border border-white/25 text-[#FFFDF9] hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Main Slide + Prev/Next arrows */}
+              <div
+                className="relative flex-1 min-h-0 flex items-center justify-center gap-2 sm:gap-4 py-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {displayItems.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Forrige billede"
+                    className="min-h-[48px] min-w-[44px] sm:min-w-[52px] rounded-2xl bg-white/15 border border-white/25 text-[#FFFDF9] hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <ChevronLeft className="w-6 h-6" />
+                  </button>
+                )}
+
+                <div className="flex-1 min-w-0 h-full flex flex-col items-center justify-center">
+                  <img
+                    src={activeSlide.image}
+                    alt={activeSlide.caption || `Billede ${lightboxIndex + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="max-h-[70dvh] max-w-full w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
                   />
+                  {activeSlide.caption && (
+                    <p className="mt-2.5 text-center text-sm sm:text-base text-[#FFFDF9] max-w-xl break-words">
+                      {activeSlide.caption}
+                    </p>
+                  )}
+                </div>
+
+                {displayItems.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Næste billede"
+                    className="min-h-[48px] min-w-[44px] sm:min-w-[52px] rounded-2xl bg-white/15 border border-white/25 text-[#FFFDF9] hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <ChevronRight className="w-6 h-6" />
+                  </button>
                 )}
               </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="bg-[#FFFDF9] border-2 border-[#F2C964]/80 rounded-3xl p-6 sm:p-10 text-center space-y-4 shadow-xl">
-          <JulehjerteMark className="w-10 h-10 mx-auto" />
-          <h2 className="font-display text-2xl font-semibold text-[#143326]">
-            Ingen billeder i galleriet endnu
-          </h2>
-          <p className="text-base text-[#574942] max-w-md mx-auto leading-relaxed">
-            {isAdminUnlocked || isOwnerOrAdmin
-              ? 'Tryk på knappen nedenfor for at uploade dine første julebilleder til galleriet.'
-              : 'Her kommer alle de hyggelige julebilleder, når Drillenissen har lagt dem ind.'}
-          </p>
-          {(isAdminUnlocked || isOwnerOrAdmin) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!isAdminUnlocked) {
-                  onRequestAdminUnlockForGallery();
-                } else {
-                  setManaging(true);
-                }
-              }}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-[#D6242C] text-[#FFFDF9] text-base font-semibold hover:bg-[#B51A22] inline-flex items-center gap-2 cursor-pointer shadow-md"
-            >
-              <ImagePlus className="w-5 h-5" />
-              <span>Upload billeder til galleriet</span>
-            </button>
-          )}
-        </div>
-      )}
 
-      {/* Fullscreen Slideshow Lightbox */}
-      {activeSlide && lightboxIndex !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Galleri slideshow"
-          className="fixed inset-0 z-50 bg-[#091A30]/95 backdrop-blur-sm flex flex-col justify-between p-3 sm:p-6 overflow-hidden"
-          onClick={() => setLightboxIndex(null)}
-          onTouchStart={(e) => {
-            touchStartXRef.current = e.touches[0]?.clientX ?? null;
-          }}
-          onTouchEnd={(e) => {
-            const startX = touchStartXRef.current;
-            const endX = e.changedTouches[0]?.clientX ?? null;
-            touchStartXRef.current = null;
-            if (startX === null || endX === null) return;
-            const delta = endX - startX;
-            if (Math.abs(delta) > 45) {
-              if (delta < 0) goNext();
-              else goPrev();
-            }
-          }}
-        >
-          {/* Top bar */}
-          <div
-            className="flex items-center justify-between gap-3 text-[#FFFDF9] shrink-0"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="min-w-0 flex items-center gap-3">
-              <span className="font-mono-tabular text-sm sm:text-base font-semibold px-3 py-1 rounded-full bg-white/15 border border-white/25 shrink-0">
-                {lightboxIndex + 1} / {galleryItems.length}
-              </span>
-              {activeSlide.caption && (
-                <span className="text-sm sm:text-base text-[#F3E7CF] truncate">
-                  {activeSlide.caption}
-                </span>
+              {/* Thumbnail Strip */}
+              {displayItems.length > 1 && (
+                <div
+                  className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto py-1 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {displayItems.map((thumb, idx) => {
+                    const active = idx === lightboxIndex;
+                    return (
+                      <button
+                        key={thumb.id}
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        aria-label={`Vis billede ${idx + 1}`}
+                        className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 transition-transform cursor-pointer ${
+                          active
+                            ? 'border-2 border-[#F2C964] scale-105 shadow-md'
+                            : 'border border-white/25 opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={thumb.image}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(null)}
-              aria-label="Luk slideshow"
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 border border-white/25 text-[#FFFDF9] hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Main Slide + Prev/Next arrows */}
-          <div
-            className="relative flex-1 min-h-0 flex items-center justify-center gap-2 sm:gap-4 py-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {galleryItems.length > 1 && (
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label="Forrige billede"
-                className="min-h-[48px] min-w-[44px] sm:min-w-[52px] rounded-2xl bg-white/15 border border-white/25 text-[#FFFDF9] hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-            )}
-
-            <div className="flex-1 min-w-0 h-full flex flex-col items-center justify-center">
-              <img
-                src={activeSlide.image}
-                alt={activeSlide.caption || `Billede ${lightboxIndex + 1}`}
-                referrerPolicy="no-referrer"
-                className="max-h-[70dvh] max-w-full w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
-              />
-              {activeSlide.caption && (
-                <p className="mt-2.5 text-center text-sm sm:text-base text-[#FFFDF9] max-w-xl break-words">
-                  {activeSlide.caption}
-                </p>
-              )}
-            </div>
-
-            {galleryItems.length > 1 && (
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label="Næste billede"
-                className="min-h-[48px] min-w-[44px] sm:min-w-[52px] rounded-2xl bg-white/15 border border-white/25 text-[#FFFDF9] hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
-            )}
-          </div>
-
-          {/* Thumbnail Strip */}
-          {galleryItems.length > 1 && (
-            <div
-              className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto py-1 shrink-0"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {galleryItems.map((thumb, idx) => {
-                const active = idx === lightboxIndex;
-                return (
-                  <button
-                    key={thumb.id}
-                    type="button"
-                    onClick={() => setLightboxIndex(idx)}
-                    aria-label={`Vis billede ${idx + 1}`}
-                    className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 transition-transform cursor-pointer ${
-                      active
-                        ? 'border-2 border-[#F2C964] scale-105 shadow-md'
-                        : 'border border-white/25 opacity-60 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={thumb.image}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                );
-              })}
-            </div>
           )}
-        </div>
-      )}
         </>
       )}
     </section>

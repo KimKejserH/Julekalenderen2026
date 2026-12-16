@@ -468,6 +468,81 @@ export async function deleteDoorAudio(day: number): Promise<void> {
   }
 }
 
+export async function copyCalendarDoor(params: {
+  sourceDoor: Omit<CalendarDoor, 'updatedAt'>;
+  sourceAudioData?: string;
+  sourceAudioName?: string;
+  targetDay: number;
+  targetOwnerUid: string;
+  allowedEmails: string[];
+  targetHasExistingAudio?: boolean;
+}): Promise<{ copiedAudio: boolean; audioData: string; audioName: string }> {
+  const {
+    sourceDoor,
+    sourceAudioData,
+    sourceAudioName,
+    targetDay,
+    targetOwnerUid,
+    allowedEmails,
+    targetHasExistingAudio,
+  } = params;
+
+  const needsAudio =
+    sourceDoor.taskType === 'guess_sound' ||
+    Boolean(sourceDoor.taskAudioName?.trim()) ||
+    Boolean(sourceAudioData?.trim());
+
+  let resolvedAudioData = (sourceAudioData ?? '').trim();
+  let resolvedAudioName = (sourceAudioName ?? sourceDoor.taskAudioName ?? '').trim();
+  let copiedAudio = false;
+
+  if (needsAudio) {
+    if (!resolvedAudioData) {
+      const existingAudio = await getDoorAudio(sourceDoor.day);
+      if (existingAudio) {
+        resolvedAudioData = existingAudio.audioData.trim();
+        resolvedAudioName = (existingAudio.fileName || resolvedAudioName).trim();
+      }
+    }
+
+    if (sourceDoor.taskType === 'guess_sound' && !resolvedAudioData) {
+      throw new Error(
+        `Låge ${sourceDoor.day} er af typen "Gæt en lyd", men mangler en lydfil. Gem eller upload en lyd på låge ${sourceDoor.day} først.`
+      );
+    }
+
+    if (resolvedAudioData) {
+      const finalAudioName = resolvedAudioName || 'Lydfil';
+      await saveDoorAudio({
+        day: targetDay,
+        audioData: resolvedAudioData,
+        fileName: finalAudioName,
+        ownerUid: targetOwnerUid,
+      });
+      resolvedAudioName = finalAudioName;
+      copiedAudio = true;
+    } else if (targetHasExistingAudio) {
+      await deleteDoorAudio(targetDay);
+    }
+  } else if (targetHasExistingAudio) {
+    await deleteDoorAudio(targetDay);
+  }
+
+  await saveCalendarDoor({
+    ...sourceDoor,
+    day: targetDay,
+    taskAudioName: copiedAudio ? resolvedAudioName : '',
+    ownerUid: targetOwnerUid,
+    allowedEmails,
+  });
+
+  return {
+    copiedAudio,
+    audioData: copiedAudio ? resolvedAudioData : '',
+    audioName: copiedAudio ? resolvedAudioName : '',
+  };
+}
+
 export async function backfillDoorFeedbackImages(params: {
   config: CalendarConfig;
   doors: CalendarDoor[];

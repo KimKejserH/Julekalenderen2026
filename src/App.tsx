@@ -73,7 +73,7 @@ const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
 const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
 const RESTARTED_DOORS_KEY_PREFIX = 'drillenissen_restarted_doors_v1_';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.7';
 
 function readRestartedDoorsCache(uid: string): Record<number, boolean> {
   try {
@@ -193,7 +193,6 @@ export default function App() {
   const [pendingStoryEditAfterUnlock, setPendingStoryEditAfterUnlock] = useState(false);
   const [autoOpenStoryEditor, setAutoOpenStoryEditor] = useState(false);
   const [pendingGalleryManageAfterUnlock, setPendingGalleryManageAfterUnlock] = useState(false);
-  const [autoOpenGalleryUploader, setAutoOpenGalleryUploader] = useState(false);
   const [adminEditDay, setAdminEditDay] = useState<number>(1);
   const [adminTab, setAdminTab] = useState<AdminTab>('doors');
   const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
@@ -436,7 +435,6 @@ export default function App() {
         setPendingStoryEditAfterUnlock(false);
         setAutoOpenStoryEditor(false);
         setPendingGalleryManageAfterUnlock(false);
-        setAutoOpenGalleryUploader(false);
         setSimulatedDay(null);
       } else {
         const cachedStarted = readStartedCalendarCache(nextUser.uid);
@@ -1392,12 +1390,18 @@ export default function App() {
           ) : route === 'gallery' ? (
             <GalleryView
               config={config}
+              doors={isGalleryLocked ? [] : effectiveDoors}
+              storyBlocks={isGalleryLocked ? [] : storyBlocks}
               galleryItems={isGalleryLocked ? [] : galleryItems}
+              progressMap={progressMap}
+              currentVisibleDoorDay={currentVisibleDoorDay}
               isLocked={isGalleryLocked}
               isAdminUnlocked={isAdminUnlocked}
               isOwnerOrAdmin={isOwnerOrAdmin}
-              autoOpenUploader={autoOpenGalleryUploader}
-              onAutoOpenConsumed={() => setAutoOpenGalleryUploader(false)}
+              onOpenWorkshop={() => {
+                setAdminTab('doors');
+                setAdminDrawerOpen(true);
+              }}
               onRequestAdminUnlockForGallery={() => {
                 setPendingGalleryManageAfterUnlock(true);
                 setAdminCodeModalOpen(true);
@@ -1814,7 +1818,6 @@ export default function App() {
               setAutoOpenStoryEditor(true);
             } else if (pendingGalleryManageAfterUnlock) {
               setPendingGalleryManageAfterUnlock(false);
-              setAutoOpenGalleryUploader(true);
             } else {
               setAdminDrawerOpen(true);
             }

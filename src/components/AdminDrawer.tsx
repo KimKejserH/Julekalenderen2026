@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Calendar,
   Check,
+  Copy,
   Image as ImageIcon,
   LogOut,
   RotateCcw,
@@ -20,6 +21,7 @@ import type {
   TaskType,
 } from '../types/calendar';
 import {
+  copyCalendarDoor,
   deleteDoorAudio,
   getDoorAudio,
   resetAllProgress,
@@ -133,9 +135,16 @@ export function AdminDrawer({
   const [manualWordOrderEdited, setManualWordOrderEdited] = useState(false);
   const [isConfigDirty, setIsConfigDirty] = useState(false);
   const [isSettingsDirty, setIsSettingsDirty] = useState(false);
+  const [copyPanelOpen, setCopyPanelOpen] = useState(false);
+  const [copyFromDay, setCopyFromDay] = useState<number>(initialDayToEdit);
+  const [copyToDay, setCopyToDay] = useState<number>(
+    initialDayToEdit === 24 ? 1 : initialDayToEdit + 1
+  );
+  const [copyingDoor, setCopyingDoor] = useState(false);
 
   const lastLoadedDoorKeyRef = useRef<string | null>(null);
   const wasOpenRef = useRef(false);
+  const preserveFeedbackOnSwitchRef = useRef(false);
 
   const formatSaveError = (err: unknown): string => {
     const raw = err instanceof Error ? err.message : String(err);
@@ -160,9 +169,11 @@ export function AdminDrawer({
     } else {
       lastLoadedDoorKeyRef.current = null;
       wasOpenRef.current = false;
+      preserveFeedbackOnSwitchRef.current = false;
       setIsDoorDirty(false);
       setIsConfigDirty(false);
       setIsSettingsDirty(false);
+      setCopyPanelOpen(false);
     }
   }, [initialTab, open]);
 
@@ -232,11 +243,14 @@ export function AdminDrawer({
     setManualWordOrderEdited(false);
 
     if (switchedDay) {
-      setTaskAudioData('');
-      setTaskAudioDirty(false);
-      setHadExistingDoorAudio(false);
-      setSaveNotice(null);
-      setSaveError(null);
+      if (!preserveFeedbackOnSwitchRef.current) {
+        setTaskAudioData('');
+        setTaskAudioDirty(false);
+        setHadExistingDoorAudio(false);
+        setSaveNotice(null);
+        setSaveError(null);
+      }
+      preserveFeedbackOnSwitchRef.current = false;
     }
   }, [selectedDay, doors, open, isDoorDirty]);
 
@@ -277,99 +291,79 @@ export function AdminDrawer({
 
   if (!open) return null;
 
-  const handleSaveDoor = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const current = doors.find((d) => d.day === selectedDay);
-    if (!current) return;
+  const buildDoorDraftFromForm = (
+    current: CalendarDoor
+  ): { door: Omit<CalendarDoor, 'updatedAt'>; error?: string } => {
+    const parsedAnswers = acceptedAnswersText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    let parsedOptions = quizOptionsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-    setSaving(true);
-    setSaveNotice(null);
-    setSaveError(null);
-    try {
-      const parsedAnswers = acceptedAnswersText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      let parsedOptions = quizOptionsText
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      if (taskType === 'true_false') {
-        parsedOptions = parsedOptions.length >= 2 ? parsedOptions.slice(0, 2) : ['Sandt', 'Falsk'];
-      } else if (taskType === 'guess_sound') {
-        if (!taskAudioData.trim()) {
-          setSaveError(
-            'Upload venligst en lydfil (eller indsæt et lyd-link) til Gæt en lyd, før du gemmer.'
-          );
-          setSaving(false);
-          return;
-        }
-        const cleanedGuess = guessOptions.map((o) => o.trim()).filter(Boolean);
-        if (cleanedGuess.length < 3) {
-          setSaveError('Udfyld alle 3 svarmuligheder til Gæt en lyd, før du gemmer.');
-          setSaving(false);
-          return;
-        }
-        parsedOptions = cleanedGuess.slice(0, 3);
-      } else if (taskType === 'word_order') {
-        const firstSentence = parsedAnswers[0] ?? '';
-        const hasSingleLineSentence =
-          parsedOptions.length === 1 && /\s/.test(parsedOptions[0]);
-        const targetWordsSorted = firstSentence
-          .trim()
-          .split(/\s+/)
-          .map((w) => w.replace(/^[.,!?;:]+|[.,!?;:]+$/g, '').toLowerCase())
-          .filter(Boolean)
-          .sort()
-          .join('|');
-        const currentWordsSorted = parsedOptions
-          .map((w) => w.trim().toLowerCase())
-          .filter(Boolean)
-          .sort()
-          .join('|');
-
-        if (
-          firstSentence &&
-          (parsedOptions.length === 0 ||
-            hasSingleLineSentence ||
-            (!manualWordOrderEdited && currentWordsSorted !== targetWordsSorted))
-        ) {
-          parsedOptions = scrambleWordsThoroughly(firstSentence);
-        } else if (parsedOptions.length === 0 && firstSentence) {
-          parsedOptions = scrambleWordsDeterministically(firstSentence, selectedDay * 31 + 7);
-        }
+    if (taskType === 'true_false') {
+      parsedOptions = parsedOptions.length >= 2 ? parsedOptions.slice(0, 2) : ['Sandt', 'Falsk'];
+    } else if (taskType === 'guess_sound') {
+      if (!taskAudioData.trim()) {
+        return {
+          door: current,
+          error:
+            'Upload venligst en lydfil (eller indsæt et lyd-link) til Gæt en lyd, før du gemmer.',
+        };
       }
-
-      const maxOptionIdx =
-        taskType === 'true_false'
-          ? 1
-          : taskType === 'guess_sound'
-            ? 2
-            : Math.max(0, parsedOptions.length - 1);
-
-      const finalAudioName =
-        taskType === 'guess_sound'
-          ? taskAudioName.trim() || (taskAudioData.trim() ? 'Lydfil' : '')
-          : '';
-
-      if (taskAudioDirty) {
-        if (taskAudioData.trim()) {
-          await saveDoorAudio({
-            day: selectedDay,
-            audioData: taskAudioData,
-            fileName: finalAudioName,
-            ownerUid: current.ownerUid,
-          });
-          setHadExistingDoorAudio(true);
-        } else if (hadExistingDoorAudio) {
-          await deleteDoorAudio(selectedDay);
-          setHadExistingDoorAudio(false);
-        }
-        setTaskAudioDirty(false);
+      const cleanedGuess = guessOptions.map((o) => o.trim()).filter(Boolean);
+      if (cleanedGuess.length < 3) {
+        return {
+          door: current,
+          error: 'Udfyld alle 3 svarmuligheder til Gæt en lyd, før du gemmer.',
+        };
       }
+      parsedOptions = cleanedGuess.slice(0, 3);
+    } else if (taskType === 'word_order') {
+      const firstSentence = parsedAnswers[0] ?? '';
+      const hasSingleLineSentence =
+        parsedOptions.length === 1 && /\s/.test(parsedOptions[0]);
+      const targetWordsSorted = firstSentence
+        .trim()
+        .split(/\s+/)
+        .map((w) => w.replace(/^[.,!?;:]+|[.,!?;:]+$/g, '').toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join('|');
+      const currentWordsSorted = parsedOptions
+        .map((w) => w.trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join('|');
 
-      await saveCalendarDoor({
+      if (
+        firstSentence &&
+        (parsedOptions.length === 0 ||
+          hasSingleLineSentence ||
+          (!manualWordOrderEdited && currentWordsSorted !== targetWordsSorted))
+      ) {
+        parsedOptions = scrambleWordsThoroughly(firstSentence);
+      } else if (parsedOptions.length === 0 && firstSentence) {
+        parsedOptions = scrambleWordsDeterministically(firstSentence, selectedDay * 31 + 7);
+      }
+    }
+
+    const maxOptionIdx =
+      taskType === 'true_false'
+        ? 1
+        : taskType === 'guess_sound'
+          ? 2
+          : Math.max(0, parsedOptions.length - 1);
+
+    const finalAudioName =
+      taskType === 'guess_sound'
+        ? taskAudioName.trim() || (taskAudioData.trim() ? 'Lydfil' : '')
+        : '';
+
+    return {
+      door: {
         day: selectedDay,
         title,
         nisseMessage,
@@ -391,13 +385,112 @@ export function AdminDrawer({
         taskAudioName: finalAudioName,
         ownerUid: current.ownerUid,
         allowedEmails: config.allowedEmails,
-      });
+      },
+    };
+  };
+
+  const handleSaveDoor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const current = doors.find((d) => d.day === selectedDay);
+    if (!current) return;
+
+    setSaving(true);
+    setSaveNotice(null);
+    setSaveError(null);
+    try {
+      const { door: draftDoor, error: validationError } = buildDoorDraftFromForm(current);
+      if (validationError) {
+        setSaveError(validationError);
+        setSaving(false);
+        return;
+      }
+
+      if (taskAudioDirty) {
+        if (taskAudioData.trim()) {
+          await saveDoorAudio({
+            day: selectedDay,
+            audioData: taskAudioData,
+            fileName: draftDoor.taskAudioName || 'Lydfil',
+            ownerUid: current.ownerUid,
+          });
+          setHadExistingDoorAudio(true);
+        } else if (hadExistingDoorAudio) {
+          await deleteDoorAudio(selectedDay);
+          setHadExistingDoorAudio(false);
+        }
+        setTaskAudioDirty(false);
+      }
+
+      await saveCalendarDoor(draftDoor);
       setIsDoorDirty(false);
       setSaveNotice(`Låge ${selectedDay} (tekster, lyd og billeder) er gemt i databasen!`);
     } catch (err) {
       setSaveError(formatSaveError(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCopyDoor = async () => {
+    if (copyFromDay === copyToDay) {
+      setSaveError('Vælg to forskellige låger for at kopiere indholdet.');
+      return;
+    }
+
+    const sourceSaved = doors.find((d) => d.day === copyFromDay);
+    const targetDoor = doors.find((d) => d.day === copyToDay);
+    if (!sourceSaved || !targetDoor) return;
+
+    setCopyingDoor(true);
+    setSaveNotice(null);
+    setSaveError(null);
+
+    try {
+      let sourceDoorToCopy: Omit<CalendarDoor, 'updatedAt'> = sourceSaved;
+      let sourceAudioDataOverride: string | undefined;
+      let sourceAudioNameOverride: string | undefined;
+
+      if (copyFromDay === selectedDay) {
+        const { door: draftDoor, error: validationError } = buildDoorDraftFromForm(sourceSaved);
+        if (validationError) {
+          setSaveError(validationError);
+          setCopyingDoor(false);
+          return;
+        }
+        sourceDoorToCopy = draftDoor;
+        sourceAudioDataOverride = taskAudioData;
+        sourceAudioNameOverride = draftDoor.taskAudioName;
+      }
+
+      const result = await copyCalendarDoor({
+        sourceDoor: sourceDoorToCopy,
+        sourceAudioData: sourceAudioDataOverride,
+        sourceAudioName: sourceAudioNameOverride,
+        targetDay: copyToDay,
+        targetOwnerUid: targetDoor.ownerUid,
+        allowedEmails: config.allowedEmails,
+        targetHasExistingAudio:
+          targetDoor.taskType === 'guess_sound' || Boolean(targetDoor.taskAudioName),
+      });
+
+      setIsDoorDirty(false);
+      setTaskAudioDirty(false);
+      setTaskAudioData(result.audioData);
+      setTaskAudioName(result.audioName);
+      setHadExistingDoorAudio(result.copiedAudio);
+      setCopyPanelOpen(false);
+      setSaveNotice(
+        `Alt indhold fra låge ${copyFromDay} er kopieret og gemt på låge ${copyToDay}!`
+      );
+
+      if (copyToDay !== selectedDay) {
+        preserveFeedbackOnSwitchRef.current = true;
+        setSelectedDay(copyToDay);
+      }
+    } catch (err) {
+      setSaveError(formatSaveError(err));
+    } finally {
+      setCopyingDoor(false);
     }
   };
 
@@ -670,16 +763,37 @@ export function AdminDrawer({
           {activeTab === 'doors' && (
             <form onSubmit={handleSaveDoor} className="space-y-5">
               {/* Day Selector Grid */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm font-semibold text-[#6B5A50]">
                     Vælg låge at redigere
                   </div>
-                  {isDoorDirty && (
-                    <span className="text-xs font-semibold text-[#A61C24] bg-[#A61C24]/10 px-2.5 py-0.5 rounded-md">
-                      Ugemte ændringer i låge {selectedDay}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isDoorDirty && (
+                      <span className="text-xs font-semibold text-[#A61C24] bg-[#A61C24]/10 px-2.5 py-0.5 rounded-md">
+                        Ugemte ændringer i låge {selectedDay}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopyPanelOpen((prev) => {
+                          const next = !prev;
+                          if (next) {
+                            setCopyFromDay(selectedDay);
+                            setCopyToDay(selectedDay === 24 ? 1 : selectedDay + 1);
+                          }
+                          return next;
+                        });
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#C6923A]/80 bg-[#FDF4DC]/80 text-[#143326] text-xs sm:text-sm font-semibold hover:bg-[#FDF4DC] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-[#A61C24] shrink-0" />
+                      <span>{copyPanelOpen ? 'Luk kopiér låge' : 'Kopiér låge til anden låge'}</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
                   {Array.from({ length: 24 }, (_, i) => i + 1).map((dayNum) => {
@@ -700,6 +814,111 @@ export function AdminDrawer({
                     );
                   })}
                 </div>
+
+                {copyPanelOpen && (
+                  <div className="bg-[#FDF4DC]/75 border border-[#C6923A]/75 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 text-sm font-semibold text-[#143326]">
+                          <Copy className="w-4 h-4 text-[#A61C24] shrink-0" />
+                          <span>Kopiér alt indhold fra én låge til en anden</span>
+                        </div>
+                        <p className="text-xs text-[#574942] mt-1 leading-relaxed">
+                          Kopierer titel, hilsen, opgave, svarmuligheder, hint, gemmested, gave-note, alle billeder og evt. lydfil.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="copy-from-door"
+                          className="block text-xs font-semibold text-[#574942] mb-1"
+                        >
+                          Kopiér fra låge
+                        </label>
+                        <select
+                          id="copy-from-door"
+                          value={copyFromDay}
+                          onChange={(e) => {
+                            setCopyFromDay(Number(e.target.value));
+                            setSaveError(null);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm text-[#221A17]"
+                        >
+                          {doors.map((d) => (
+                            <option key={d.day} value={d.day}>
+                              Låge {d.day} · {d.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="copy-to-door"
+                          className="block text-xs font-semibold text-[#574942] mb-1"
+                        >
+                          Læg ind på låge
+                        </label>
+                        <select
+                          id="copy-to-door"
+                          value={copyToDay}
+                          onChange={(e) => {
+                            setCopyToDay(Number(e.target.value));
+                            setSaveError(null);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm text-[#221A17]"
+                        >
+                          {doors.map((d) => (
+                            <option key={d.day} value={d.day}>
+                              Låge {d.day} · {d.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {copyFromDay === copyToDay ? (
+                      <p className="text-xs font-medium text-[#A61C24]">
+                        Vælg to forskellige låger for at kopiere.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-[#574942]">
+                        Overskriver indholdet på{' '}
+                        <strong>
+                          låge {copyToDay} (
+                          {doors.find((d) => d.day === copyToDay)?.title || `Låge ${copyToDay}`})
+                        </strong>{' '}
+                        og gemmer med det samme.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyDoor}
+                        disabled={saving || copyingDoor || copyFromDay === copyToDay}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#143326] text-[#FFFDF9] text-sm font-semibold hover:bg-[#1E4635] disabled:opacity-55 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Copy className="w-4 h-4 shrink-0" />
+                        <span>
+                          {copyingDoor
+                            ? 'Kopierer og gemmer...'
+                            : `Kopiér låge ${copyFromDay} ind på låge ${copyToDay}`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCopyPanelOpen(false)}
+                        disabled={copyingDoor}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-sm font-semibold text-[#574942] hover:border-[#C6923A] transition-colors cursor-pointer"
+                      >
+                        Annullér
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
