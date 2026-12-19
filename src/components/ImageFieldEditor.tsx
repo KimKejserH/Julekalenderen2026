@@ -65,14 +65,16 @@ export function ImageFieldEditor({
 
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
         {previewSrc ? (
-          <img
-            src={previewSrc}
-            alt={label}
-            referrerPolicy="no-referrer"
-            className="w-24 h-20 rounded-xl object-cover border border-[#E4D9C8] bg-[#F8F4EC] shrink-0"
-          />
+          <div className="w-24 h-24 rounded-xl overflow-hidden border border-[#E4D9C8] bg-[#F8F4EC] flex items-center justify-center shrink-0">
+            <img
+              src={previewSrc}
+              alt={label}
+              referrerPolicy="no-referrer"
+              className="h-full w-auto max-w-none shrink-0"
+            />
+          </div>
         ) : (
-          <div className="w-24 h-20 rounded-xl border border-dashed border-[#E4D9C8] bg-[#F8F4EC] flex items-center justify-center text-xs text-[#8E7D72] shrink-0">
+          <div className="w-24 h-24 rounded-xl border border-dashed border-[#E4D9C8] bg-[#F8F4EC] flex items-center justify-center text-xs text-[#8E7D72] shrink-0">
             Intet billede
           </div>
         )}

@@ -376,7 +376,7 @@ export function GalleryView({
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
                 {displayItems.map((item, idx) => (
                   <div key={item.id} className="flex flex-col gap-2 min-w-0">
-                    <div className="relative group aspect-square rounded-2xl overflow-hidden border-2 border-[#F2C964]/70 bg-[#FAF4E8] shadow-sm">
+                    <div className="relative group rounded-2xl overflow-hidden border-2 border-[#F2C964]/70 bg-[#FAF4E8] shadow-sm flex flex-col">
                       <button
                         type="button"
                         onClick={() => setLightboxIndex(idx)}
@@ -385,21 +385,21 @@ export function GalleryView({
                             ? `Åbn billede ${idx + 1}: ${item.caption}`
                             : `Åbn billede ${idx + 1} i slideshow`
                         }
-                        className="w-full h-full block cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6242C]"
+                        className="w-full text-left block cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6242C]"
                       >
-                        <img
-                          src={item.image}
-                          alt={item.caption || `Galleri-billede ${idx + 1}`}
-                          referrerPolicy="no-referrer"
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                        />
+                        <span className="w-full aspect-[4/5] flex items-center justify-center overflow-hidden bg-[#FAF4E8]">
+                          <img
+                            src={item.image}
+                            alt={item.caption || `Galleri-billede ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            className="h-full w-auto max-w-none shrink-0 transition-transform duration-200 group-hover:scale-105"
+                          />
+                        </span>
                         {item.caption && (
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2.5 py-2 text-left">
-                            <span className="block text-xs sm:text-sm font-medium text-[#FFFDF9] truncate">
-                              {item.caption}
-                            </span>
-                          </div>
+                          <span className="block px-2.5 py-2 bg-[#FFFDF9] border-t border-[#F2C964]/45 text-xs sm:text-sm font-medium text-[#221A17] truncate">
+                            {item.caption}
+                          </span>
                         )}
                       </button>
 
@@ -554,18 +554,20 @@ export function GalleryView({
                         type="button"
                         onClick={() => setLightboxIndex(idx)}
                         aria-label={`Vis billede ${idx + 1}`}
-                        className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 transition-transform cursor-pointer ${
+                        className={`w-14 h-14 rounded-xl overflow-hidden bg-[#091A30] shrink-0 transition-transform cursor-pointer ${
                           active
                             ? 'border-2 border-[#F2C964] scale-105 shadow-md'
                             : 'border border-white/25 opacity-60 hover:opacity-100'
                         }`}
                       >
-                        <img
-                          src={thumb.image}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
+                        <span className="w-full h-full flex items-center justify-center overflow-hidden">
+                          <img
+                            src={thumb.image}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="h-full w-auto max-w-none shrink-0"
+                          />
+                        </span>
                       </button>
                     );
                   })}

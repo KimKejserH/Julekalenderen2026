@@ -111,10 +111,6 @@
     min-height: 86px !important;
     padding: 0.65rem !important;
   }
-
-  .landscape-sheet-media {
-    max-height: 140px !important;
-  }
 }
 
 /* Safari-safe GPU snowfall animation */

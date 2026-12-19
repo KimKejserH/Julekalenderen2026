@@ -476,7 +476,7 @@ export function DoorSheet({
                       alt="Rigtigt gættet!"
                       referrerPolicy="no-referrer"
                       onError={() => setCorrectImgError(true)}
-                      className="w-full aspect-[4/3] max-h-[280px] landscape-sheet-media object-cover"
+                      className="w-full h-auto block"
                     />
                   )}
                   <div className="p-5 space-y-2">
@@ -497,7 +497,7 @@ export function DoorSheet({
                       alt="Drillenissen ryster på hovedet med tommelfingeren nedad"
                       referrerPolicy="no-referrer"
                       onError={() => setWrongImgError(true)}
-                      className="w-full aspect-[4/3] max-h-[280px] object-cover"
+                      className="w-full h-auto block"
                     />
                   )}
                   <div className="p-5 space-y-2">
@@ -684,7 +684,7 @@ export function DoorSheet({
                         alt={`Billede til låge ${door.day}`}
                         referrerPolicy="no-referrer"
                         onError={() => setTaskImgError(true)}
-                        className="w-full max-h-48 sm:max-h-60 landscape-sheet-media object-cover"
+                        className="w-full h-auto block"
                       />
                     </div>
                   ) : null}
