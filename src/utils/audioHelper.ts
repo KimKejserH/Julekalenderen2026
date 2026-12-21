@@ -240,3 +240,34 @@ export function audioSourceToPlayableUrl(source: string): {
   const blob = new Blob([bytes], { type: mime });
   return { url: URL.createObjectURL(blob), isObjectUrl: true };
 }
+
+/**
+ * Decodes a data:audio/... URL directly into an ArrayBuffer for Web Audio decoding
+ * without needing fetch() on a blob URL.
+ */
+export function audioDataToArrayBuffer(source: string): ArrayBuffer | null {
+  const clean = source.trim();
+  if (!clean.startsWith('data:audio/')) return null;
+  const commaIdx = clean.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = clean.slice(5, commaIdx);
+  const payload = clean.slice(commaIdx + 1);
+  if (!header.includes(';base64')) {
+    const decoded = decodeURIComponent(payload);
+    const bytes = new Uint8Array(decoded.length);
+    for (let i = 0; i < decoded.length; i++) {
+      bytes[i] = decoded.charCodeAt(i);
+    }
+    return bytes.buffer;
+  }
+  try {
+    const binary = atob(payload);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+  } catch {
+    return null;
+  }
+}

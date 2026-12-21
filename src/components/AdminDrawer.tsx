@@ -1150,6 +1150,7 @@ export function AdminDrawer({
                     audioData={taskAudioData}
                     fileName={taskAudioName}
                     loading={loadingTaskAudio}
+                    loop={true}
                     onChange={(nextData, nextName) => {
                       setTaskAudioData(nextData);
                       setTaskAudioName(nextName);

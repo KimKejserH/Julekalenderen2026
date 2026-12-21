@@ -8,6 +8,7 @@ interface AudioFieldEditorProps {
   audioData: string;
   fileName: string;
   loading?: boolean;
+  loop?: boolean;
   onChange: (nextAudioData: string, nextFileName: string) => void;
 }
 
@@ -17,6 +18,7 @@ export function AudioFieldEditor({
   audioData,
   fileName,
   loading = false,
+  loop = false,
   onChange,
 }: AudioFieldEditorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -89,14 +91,27 @@ export function AudioFieldEditor({
           objectUrlRef.current = playable.url;
         }
         const el = new Audio(playable.url);
+        el.loop = loop;
         el.setAttribute('playsinline', 'true');
-        el.onended = () => setPlaying(false);
+        el.onended = () => {
+          if (loop) {
+            try {
+              el.currentTime = 0;
+              void el.play().catch(() => setPlaying(false));
+              return;
+            } catch {
+              // Fall through to stop
+            }
+          }
+          setPlaying(false);
+        };
         el.onerror = () => {
           setPlaying(false);
           setError('Kunne ikke afspille denne lydfil i browseren.');
         };
         audioElRef.current = el;
       }
+      audioElRef.current.loop = loop;
       audioElRef.current.currentTime = 0;
       const playPromise = audioElRef.current.play();
       setPlaying(true);

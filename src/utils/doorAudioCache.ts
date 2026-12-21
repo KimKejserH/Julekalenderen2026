@@ -1,5 +1,5 @@
 import { getDoorAudio } from '../services/calendarService';
-import { audioSourceToPlayableUrl } from './audioHelper';
+import { audioDataToArrayBuffer, audioSourceToPlayableUrl } from './audioHelper';
 import { getSharedAudioContext, isSoundEnabled } from './christmasSounds';
 
 export interface DoorAudioStatus {
@@ -86,12 +86,16 @@ function decodeEntryBuffer(entry: CachedEntry): Promise<AudioBuffer | null> {
   const ctx = getSharedAudioContext();
   if (!ctx) return Promise.resolve(null);
 
-  const p = fetch(entry.objectUrl)
-    .then((res) => {
-      if (!res.ok) throw new Error('Failed to read audio');
-      return res.arrayBuffer();
-    })
-    .then((buf) => ctx.decodeAudioData(buf))
+  const directBuf = audioDataToArrayBuffer(entry.audioData);
+  const bufferPromise: Promise<ArrayBuffer> = directBuf
+    ? Promise.resolve(directBuf)
+    : fetch(entry.objectUrl).then((res) => {
+        if (!res.ok) throw new Error('Failed to read audio');
+        return res.arrayBuffer();
+      });
+
+  const p = bufferPromise
+    .then((buf) => ctx.decodeAudioData(buf.slice(0)))
     .then((decoded) => {
       entry.audioBuffer = decoded;
       return decoded;
@@ -105,7 +109,56 @@ function decodeEntryBuffer(entry: CachedEntry): Promise<AudioBuffer | null> {
   return p;
 }
 
-function buildCacheEntry(day: number, cacheKey: string, audioData: string, fileName: string): CachedEntry {
+function startWebAudioLoop(
+  day: number,
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  mySessionId: number
+): boolean {
+  if (mySessionId !== activeSessionId) return false;
+  try {
+    const gain = ctx.createGain();
+    gain.gain.value = 0.82;
+    gain.connect(ctx.destination);
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = 0;
+    source.loopEnd = buffer.duration;
+    source.connect(gain);
+    source.onended = () => {
+      // Only fires when explicitly stopped via stopDoorAudioPlayback() because loop = true.
+      if (activeBufferSource === source) {
+        activeBufferSource = null;
+        if (activeBufferGain) {
+          try {
+            activeBufferGain.disconnect();
+          } catch {
+            // Ignore disconnect errors
+          }
+          activeBufferGain = null;
+        }
+      }
+    };
+    source.start(0);
+    activeBufferSource = source;
+    activeBufferGain = gain;
+    isPlayingActive = true;
+    activeError = null;
+    notify();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildCacheEntry(
+  day: number,
+  cacheKey: string,
+  audioData: string,
+  fileName: string
+): CachedEntry {
   const playable = audioSourceToPlayableUrl(audioData);
   const audio = new Audio(playable.url);
   audio.preload = 'auto';
@@ -125,29 +178,41 @@ function buildCacheEntry(day: number, cacheKey: string, audioData: string, fileN
   };
 
   audio.onended = () => {
-    // Some browsers (e.g. iOS Safari with blob WAV/MP3) can occasionally fire ended despite loop=true.
-    if (activeDay === day && isPlayingActive) {
-      try {
-        audio.currentTime = 0;
-        const retry = audio.play();
-        if (retry) {
-          retry.catch(() => {
-            if (activeDay === day) {
-              isPlayingActive = false;
-              activeError = 'Tryk på knappen for at fortsætte afspilningen.';
-              notify();
-            }
-          });
-        }
-      } catch {
+    // Safety net for browsers/blob URLs that fire ended despite loop=true.
+    if (activeDay !== day || !isPlayingActive) return;
+
+    const ctx = getSharedAudioContext();
+    if (entry.audioBuffer && ctx && ctx.state === 'running') {
+      const currentSession = activeSessionId;
+      if (startWebAudioLoop(day, ctx, entry.audioBuffer, currentSession)) {
+        return;
+      }
+    }
+
+    try {
+      audio.loop = true;
+      audio.currentTime = 0;
+      const retry = audio.play();
+      if (retry) {
+        retry.catch(() => {
+          if (activeDay === day) {
+            isPlayingActive = false;
+            activeError = 'Tryk på knappen for at fortsætte afspilningen.';
+            notify();
+          }
+        });
+      }
+    } catch {
+      if (activeDay === day) {
         isPlayingActive = false;
         activeError = 'Tryk på knappen for at fortsætte afspilningen.';
         notify();
       }
     }
   };
+
   audio.onerror = () => {
-    if (activeDay === day) {
+    if (activeDay === day && !activeBufferSource) {
       isPlayingActive = false;
       activeError = 'Kunne ikke afspille lydfilen på denne enhed.';
       notify();
@@ -160,7 +225,7 @@ function buildCacheEntry(day: number, cacheKey: string, audioData: string, fileN
     // Ignore preload errors
   }
 
-  // Also decode ahead of time into Web Audio when possible for instant Safari playback
+  // Decode right away into Web Audio so looping is gapless & rock-solid across browsers
   void decodeEntryBuffer(entry);
 
   return entry;
@@ -266,9 +331,9 @@ export function stopDoorAudioPlayback(): void {
 }
 
 /**
- * Plays preloaded door audio for `day`.
- * If `force` is true (manual play button click), plays even if not auto-triggered.
- * Returns true if playback started synchronously/immediately.
+ * Plays preloaded door audio for `day` in a continuous loop until stopped or door is closed.
+ * Prefers Web Audio API AudioBufferSourceNode (gapless, rock-solid looping on Safari & Chrome),
+ * with HTMLAudioElement loop=true as fallback for streaming external URLs or locked contexts.
  */
 export function playPreloadedDoorAudio(
   day: number,
@@ -287,6 +352,34 @@ export function playPreloadedDoorAudio(
     if (mySessionId !== activeSessionId) return false;
     if (!options?.ignoreMute && !isSoundEnabled()) return false;
 
+    const ctx = getSharedAudioContext();
+
+    // 1. Prefer Web Audio looping for uploaded data:audio files (gapless & immune to blob loop bugs)
+    if (ctx && entry.audioData.startsWith('data:audio/')) {
+      try {
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+      } catch {
+        // Ignore resume failure and fall through to HTMLAudioElement
+      }
+
+      if (mySessionId !== activeSessionId) return false;
+      if (!options?.ignoreMute && !isSoundEnabled()) return false;
+
+      if (ctx.state === 'running') {
+        const buffer = entry.audioBuffer ?? (await decodeEntryBuffer(entry));
+        if (mySessionId !== activeSessionId) return false;
+        if (!options?.ignoreMute && !isSoundEnabled()) return false;
+        if (buffer && ctx.state === 'running') {
+          if (startWebAudioLoop(day, ctx, buffer, mySessionId)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    // 2. Fallback (or streaming external URL): HTMLAudioElement with loop=true
     try {
       entry.audio.loop = true;
       entry.audio.currentTime = 0;
@@ -307,67 +400,6 @@ export function playPreloadedDoorAudio(
       }
       return true;
     } catch {
-      // Fallback to already-unlocked Web Audio buffer (helps on iOS Safari)
-      if (mySessionId !== activeSessionId) return false;
-      isPlayingActive = false;
-      try {
-        const ctx = getSharedAudioContext();
-        if (ctx) {
-          if (ctx.state === 'suspended') {
-            try {
-              await ctx.resume();
-            } catch {
-              // Ignore resume error
-            }
-          }
-          if (ctx.state === 'running') {
-            const buffer = await decodeEntryBuffer(entry);
-            if (
-              buffer &&
-              mySessionId === activeSessionId &&
-              (options?.ignoreMute || isSoundEnabled()) &&
-              ctx.state === 'running'
-            ) {
-              const gain = ctx.createGain();
-              gain.gain.value = 0.82;
-              gain.connect(ctx.destination);
-
-              const source = ctx.createBufferSource();
-              source.buffer = buffer;
-              source.loop = true;
-              source.connect(gain);
-              source.onended = () => {
-                if (activeBufferSource === source) {
-                  activeBufferSource = null;
-                  if (activeBufferGain) {
-                    try {
-                      activeBufferGain.disconnect();
-                    } catch {
-                      // Ignore disconnect error
-                    }
-                    activeBufferGain = null;
-                  }
-                  if (activeDay === day) {
-                    isPlayingActive = false;
-                    activeDay = null;
-                    notify();
-                  }
-                }
-              };
-              source.start(0);
-              activeBufferSource = source;
-              activeBufferGain = gain;
-              isPlayingActive = true;
-              activeError = null;
-              notify();
-              return true;
-            }
-          }
-        }
-      } catch {
-        // Ignore Web Audio fallback errors
-      }
-
       if (mySessionId === activeSessionId) {
         isPlayingActive = false;
         activeError = 'Tryk på knappen for at afspille lyden.';
