@@ -109,7 +109,7 @@ function buildCacheEntry(day: number, cacheKey: string, audioData: string, fileN
   const playable = audioSourceToPlayableUrl(audioData);
   const audio = new Audio(playable.url);
   audio.preload = 'auto';
-  audio.loop = false;
+  audio.loop = true;
   audio.volume = 0.82;
   audio.setAttribute('playsinline', 'true');
 
@@ -125,10 +125,25 @@ function buildCacheEntry(day: number, cacheKey: string, audioData: string, fileN
   };
 
   audio.onended = () => {
-    if (activeDay === day) {
-      isPlayingActive = false;
-      activeDay = null;
-      notify();
+    // Some browsers (e.g. iOS Safari with blob WAV/MP3) can occasionally fire ended despite loop=true.
+    if (activeDay === day && isPlayingActive) {
+      try {
+        audio.currentTime = 0;
+        const retry = audio.play();
+        if (retry) {
+          retry.catch(() => {
+            if (activeDay === day) {
+              isPlayingActive = false;
+              activeError = 'Tryk på knappen for at fortsætte afspilningen.';
+              notify();
+            }
+          });
+        }
+      } catch {
+        isPlayingActive = false;
+        activeError = 'Tryk på knappen for at fortsætte afspilningen.';
+        notify();
+      }
     }
   };
   audio.onerror = () => {
@@ -273,6 +288,7 @@ export function playPreloadedDoorAudio(
     if (!options?.ignoreMute && !isSoundEnabled()) return false;
 
     try {
+      entry.audio.loop = true;
       entry.audio.currentTime = 0;
       const playPromise = entry.audio.play();
       isPlayingActive = true;
@@ -318,6 +334,7 @@ export function playPreloadedDoorAudio(
 
               const source = ctx.createBufferSource();
               source.buffer = buffer;
+              source.loop = true;
               source.connect(gain);
               source.onended = () => {
                 if (activeBufferSource === source) {

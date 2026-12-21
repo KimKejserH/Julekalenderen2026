@@ -1146,7 +1146,7 @@ export function AdminDrawer({
 
                   <AudioFieldEditor
                     label={`Lydfil, der spiller når låge ${selectedDay} åbnes (valgfrit)`}
-                    helperText="Filen indlæses automatisk, så snart kalenderen åbner, så den er klar til at spille med det samme, når lågen åbnes."
+                    helperText="Filen indlæses automatisk, så snart kalenderen åbner, og gentages i loop, indtil man lukker lågen (eller trykker Stop)."
                     audioData={taskAudioData}
                     fileName={taskAudioName}
                     loading={loadingTaskAudio}
