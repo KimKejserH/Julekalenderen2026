@@ -38,6 +38,7 @@ const TASK_LABELS: Record<CalendarDoor['taskType'], string> = {
   hunt: 'Skattejagt',
   kindness: 'Hygge-opgave',
   guess_sound: 'Gæt en lyd',
+  text_images: 'Tekst & billeder',
 };
 
 export function PlanView({
@@ -229,13 +230,17 @@ export function PlanView({
                 </h2>
 
                 <p className="text-sm leading-relaxed text-[#574942] line-clamp-3 whitespace-pre-wrap break-words">
-                  {door.prompt}
+                  {door.taskType === 'text_images'
+                    ? door.nisseMessage || door.prompt || door.giftNote || 'Ren tekst- og billedlåge'
+                    : door.prompt}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-[#E4D9C8] flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 text-sm">
-                  {isAdminUnlocked ? (
+                  {door.taskType === 'text_images' ? (
+                    <span className="text-[#6B5A50] block truncate">Ingen opgave (tekst & billeder)</span>
+                  ) : isAdminUnlocked ? (
                     <span className="text-[#143326] font-medium block truncate">
                       Gemmested: {door.hidingSpot}
                     </span>

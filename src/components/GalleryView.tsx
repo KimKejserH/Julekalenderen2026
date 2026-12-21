@@ -117,6 +117,15 @@ export function GalleryView({
       }
 
       const baseLabel = `Låge ${door.day} · ${door.title}`;
+      if (door.taskType === 'text_images') {
+        addImage(`door-${door.day}-nisse`, door.nisseImage, baseLabel);
+        addImage(`door-${door.day}-task`, door.taskImage, baseLabel);
+        addImage(`door-${door.day}-reveal`, door.revealImage, baseLabel);
+        addImage(`door-${door.day}-correct`, door.correctImage, baseLabel);
+        addImage(`door-${door.day}-wrong`, door.wrongImage, baseLabel);
+        return;
+      }
+
       addImage(`door-${door.day}-nisse`, door.nisseImage, `${baseLabel} (Hilsen)`);
       addImage(`door-${door.day}-task`, door.taskImage, `${baseLabel} (Opgave)`);
 

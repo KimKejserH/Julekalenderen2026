@@ -146,20 +146,20 @@
         },
         "nisseMessage": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 1200,
-          "description": "Playful greeting from Drillenissen."
+          "description": "Playful greeting from Drillenissen, or primary text block for text_images doors."
         },
         "taskType": {
           "type": "string",
-          "enum": ["riddle", "quiz", "word_order", "fill_blank", "anagram", "true_false", "hunt", "kindness", "guess_sound"],
-          "description": "Task format required to unlock the hiding spot."
+          "enum": ["riddle", "quiz", "word_order", "fill_blank", "anagram", "true_false", "hunt", "kindness", "guess_sound", "text_images"],
+          "description": "Task format required to unlock the hiding spot, or text_images for a pure text and image door."
         },
         "prompt": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 1200,
-          "description": "The riddle, quiz question, or mission text."
+          "description": "The riddle, quiz question, mission text, or second text block for text_images doors."
         },
         "acceptedAnswers": {
           "type": "array",
@@ -193,9 +193,9 @@
         },
         "hidingSpot": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 1000,
-          "description": "Revealed hiding spot clue where Drillenissen hid today's gift."
+          "description": "Revealed hiding spot clue where Drillenissen hid today's gift (optional/empty for text_images doors)."
         },
         "giftNote": {
           "type": "string",

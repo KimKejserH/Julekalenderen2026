@@ -135,16 +135,16 @@ service cloud.firestore {
         ])
         && data.day is int && data.day >= 1 && data.day <= 24
         && isValidString(data.title, 1, 100)
-        && isValidString(data.nisseMessage, 1, 1200)
-        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness', 'guess_sound']
-        && isValidString(data.prompt, 1, 1200)
+        && data.taskType in ['riddle', 'quiz', 'word_order', 'fill_blank', 'anagram', 'true_false', 'hunt', 'kindness', 'guess_sound', 'text_images']
+        && isValidString(data.nisseMessage, data.taskType == 'text_images' ? 0 : 1, 1200)
+        && isValidString(data.prompt, data.taskType == 'text_images' ? 0 : 1, 1200)
         && isValidStringList(data.acceptedAnswers, 10)
         && isValidStringList(data.quizOptions, 20)
         && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
         && isValidString(data.hint, 0, 600)
         && isValidString(data.ravenTask, 1, 300)
         && isValidString(data.ravenButtonLabel, 1, 80)
-        && isValidString(data.hidingSpot, 1, 1000)
+        && isValidString(data.hidingSpot, data.taskType == 'text_images' ? 0 : 1, 1000)
         && isValidString(data.giftNote, 0, 600)
         && (!('taskImage' in data) || isValidString(data.taskImage, 0, 200000))
         && (!('revealImage' in data) || isValidString(data.revealImage, 0, 200000))

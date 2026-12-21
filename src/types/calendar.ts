@@ -7,7 +7,8 @@ export type TaskType =
   | 'true_false'
   | 'hunt'
   | 'kindness'
-  | 'guess_sound';
+  | 'guess_sound'
+  | 'text_images';
 
 export type DailyLockMode = 'strict_daily' | 'catch_up';
 

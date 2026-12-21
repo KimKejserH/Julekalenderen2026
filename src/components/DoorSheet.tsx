@@ -67,6 +67,7 @@ const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
   hunt: 'Skattejagt i hjemmet',
   kindness: 'Hygge-opgave',
   guess_sound: 'Gæt en lyd',
+  text_images: 'Tekst & billeder',
 };
 
 export function DoorSheet({
@@ -97,6 +98,8 @@ export function DoorSheet({
   const [wrongImgError, setWrongImgError] = useState(false);
   const [taskImgError, setTaskImgError] = useState(false);
   const [nisseImgError, setNisseImgError] = useState(false);
+  const [extraImg4Error, setExtraImg4Error] = useState(false);
+  const [extraImg5Error, setExtraImg5Error] = useState(false);
   const [soundAudioData, setSoundAudioData] = useState<string | null>(null);
   const [loadingSound, setLoadingSound] = useState(false);
   const [soundLoadError, setSoundLoadError] = useState<string | null>(null);
@@ -131,8 +134,10 @@ export function DoorSheet({
     setWrongImgError(false);
     setTaskImgError(false);
     setNisseImgError(false);
+    setExtraImg4Error(false);
+    setExtraImg5Error(false);
     stopPuzzleAudio();
-    if (door?.day && !progress?.solved) {
+    if (door?.day && !progress?.solved && door.taskType !== 'text_images') {
       preloadCorrectAnswerSound();
       preloadWrongAnswerSound();
     }
@@ -219,7 +224,8 @@ export function DoorSheet({
 
   if (!door || !availability) return null;
 
-  const isSolved = Boolean(progress?.solved);
+  const isTextImagesDoor = door.taskType === 'text_images';
+  const isSolved = !isTextImagesDoor && Boolean(progress?.solved);
   const effectiveRightImg = door.revealImage || defaultGiftImage || GIFT_IMG;
   const effectiveCorrectImg = (
     door.correctImage !== undefined
@@ -465,6 +471,115 @@ export function DoorSheet({
                 Tilbage til kalenderen
               </button>
             </div>
+          ) : isTextImagesDoor ? (
+            (() => {
+              const extraImg4 = (door.correctImage ?? '').trim();
+              const extraImg5 = (door.wrongImage ?? '').trim();
+              const showExtraImg4 =
+                Boolean(extraImg4) && extraImg4 !== RIGTIG_IMG && !extraImg4Error;
+              const showExtraImg5 =
+                Boolean(extraImg5) && extraImg5 !== FORKERT_IMG && !extraImg5Error;
+
+              const blocks: Array<{
+                key: string;
+                text: string;
+                image: string;
+                alt: string;
+                onError: () => void;
+              }> = [];
+
+              if (door.nisseMessage.trim() || (door.nisseImage && !nisseImgError)) {
+                blocks.push({
+                  key: 'section-1',
+                  text: door.nisseMessage.trim(),
+                  image: door.nisseImage && !nisseImgError ? door.nisseImage : '',
+                  alt: `Billede 1 til låge ${door.day}`,
+                  onError: () => setNisseImgError(true),
+                });
+              }
+
+              if (door.prompt.trim() || (door.taskImage && !taskImgError)) {
+                blocks.push({
+                  key: 'section-2',
+                  text: door.prompt.trim(),
+                  image: door.taskImage && !taskImgError ? door.taskImage : '',
+                  alt: `Billede 2 til låge ${door.day}`,
+                  onError: () => setTaskImgError(true),
+                });
+              }
+
+              if (door.giftNote.trim() || (door.revealImage && !giftImgError)) {
+                blocks.push({
+                  key: 'section-3',
+                  text: door.giftNote.trim(),
+                  image: door.revealImage && !giftImgError ? door.revealImage : '',
+                  alt: `Billede 3 til låge ${door.day}`,
+                  onError: () => setGiftImgError(true),
+                });
+              }
+
+              if (showExtraImg4) {
+                blocks.push({
+                  key: 'section-4',
+                  text: '',
+                  image: extraImg4,
+                  alt: `Billede 4 til låge ${door.day}`,
+                  onError: () => setExtraImg4Error(true),
+                });
+              }
+
+              if (showExtraImg5) {
+                blocks.push({
+                  key: 'section-5',
+                  text: '',
+                  image: extraImg5,
+                  alt: `Billede 5 til låge ${door.day}`,
+                  onError: () => setExtraImg5Error(true),
+                });
+              }
+
+              return (
+                <div className="space-y-5">
+                  {blocks.length > 0 ? (
+                    blocks.map((block) => (
+                      <div
+                        key={block.key}
+                        className="overflow-hidden rounded-2xl border border-[#E4D9C8] bg-[#F8F4EC]"
+                      >
+                        {block.image && (
+                          <img
+                            src={block.image}
+                            alt={block.alt}
+                            referrerPolicy="no-referrer"
+                            onError={block.onError}
+                            className="w-full h-auto block"
+                          />
+                        )}
+                        {block.text && (
+                          <div className="p-5">
+                            <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17] whitespace-pre-wrap break-words">
+                              {block.text}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-[#E4D9C8] bg-[#F8F4EC] p-6 text-center text-base text-[#574942]">
+                      Der er ikke tilføjet tekst eller billeder til denne låge endnu.
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#143326] text-[#FFFDF9] text-base font-semibold hover:bg-[#1E4635] transition-colors cursor-pointer"
+                  >
+                    Luk låge
+                  </button>
+                </div>
+              );
+            })()
           ) : (
             <>
               {/* Top contextual nisse response: Celebratory on solved, playful wrong-guess card on error, or initial greeting */}

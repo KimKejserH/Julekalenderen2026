@@ -230,8 +230,12 @@ export function AdminDrawer({
     setGiftNote(found.giftNote);
     setTaskImage(found.taskImage ?? '');
     setRevealImage(found.revealImage ?? '');
-    setCorrectImage(found.correctImage ?? DEFAULT_RIGTIG_IMG);
-    setWrongImage(found.wrongImage ?? DEFAULT_FORKERT_IMG);
+    setCorrectImage(
+      found.correctImage ?? (found.taskType === 'text_images' ? '' : DEFAULT_RIGTIG_IMG)
+    );
+    setWrongImage(
+      found.wrongImage ?? (found.taskType === 'text_images' ? '' : DEFAULT_FORKERT_IMG)
+    );
     setNisseImage(found.nisseImage ?? '');
     setGuessOptions([
       found.quizOptions[0] ?? '',
@@ -350,6 +354,7 @@ export function AdminDrawer({
       }
     }
 
+    const isTextImages = taskType === 'text_images';
     const maxOptionIdx =
       taskType === 'true_false'
         ? 1
@@ -369,13 +374,15 @@ export function AdminDrawer({
         nisseMessage,
         taskType,
         prompt,
-        acceptedAnswers: parsedAnswers,
-        quizOptions: parsedOptions,
-        correctOptionIndex: Math.min(Math.max(0, correctOptionIndex), maxOptionIdx),
-        hint,
+        acceptedAnswers: isTextImages ? [] : parsedAnswers,
+        quizOptions: isTextImages ? [] : parsedOptions,
+        correctOptionIndex: isTextImages
+          ? 0
+          : Math.min(Math.max(0, correctOptionIndex), maxOptionIdx),
+        hint: isTextImages ? '' : hint,
         ravenTask: current.ravenTask || 'Hjælp mor med dagens opgave!',
         ravenButtonLabel: current.ravenButtonLabel || 'Hjælp aktiveret!',
-        hidingSpot,
+        hidingSpot: isTextImages ? '' : hidingSpot,
         giftNote,
         taskImage,
         revealImage,
@@ -967,6 +974,12 @@ export function AdminDrawer({
                         if (!prompt.trim()) {
                           setPrompt('Lyt godt efter! Tryk på knappen for at høre lyden og gæt hvad det er.');
                         }
+                      } else if (nextType === 'text_images') {
+                        if (correctImage === DEFAULT_RIGTIG_IMG) setCorrectImage('');
+                        if (wrongImage === DEFAULT_FORKERT_IMG) setWrongImage('');
+                      } else if (taskType === 'text_images') {
+                        if (!correctImage) setCorrectImage(DEFAULT_RIGTIG_IMG);
+                        if (!wrongImage) setWrongImage(DEFAULT_FORKERT_IMG);
                       }
                       setIsDoorDirty(true);
                       setSaveNotice(null);
@@ -974,6 +987,7 @@ export function AdminDrawer({
                     }}
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F8F4EC] border border-[#E4D9C8] text-base"
                   >
+                    <option value="text_images">Kun tekst og billeder (ingen opgave)</option>
                     <option value="riddle">Gåde med svarfelt</option>
                     <option value="word_order">Ord i forkert rækkefølge (skriv sætningen)</option>
                     <option value="fill_blank">Udfyld det manglende ord</option>
@@ -986,6 +1000,159 @@ export function AdminDrawer({
                   </select>
                 </div>
               </div>
+
+              {taskType === 'text_images' ? (
+                <div className="space-y-5">
+                  <div className="bg-[#FDF4DC]/65 border border-[#C6923A]/60 rounded-2xl p-4 text-sm text-[#574942] leading-relaxed">
+                    Denne låge åbner direkte til ren tekst og billeder — ingen opgave, ingen hint og intet gemmested. Tomme felter springes automatisk over, og billederne vises altid i fuld højde.
+                  </div>
+
+                  {/* Block 1 */}
+                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
+                    <div className="text-sm font-semibold text-[#143326]">Afsnit 1</div>
+                    <ImageFieldEditor
+                      label={`Billede 1 til låge ${selectedDay} (valgfrit)`}
+                      helperText="Vises øverst på lågen i fuld højde."
+                      value={nisseImage}
+                      onChange={(val) => {
+                        setNisseImage(val);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                    />
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-sm font-medium text-[#574942]">
+                          Tekst 1 (valgfrit)
+                        </label>
+                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
+                          {nisseMessage.length}/1200
+                        </span>
+                      </div>
+                      <textarea
+                        rows={4}
+                        maxLength={1200}
+                        value={nisseMessage}
+                        placeholder="Skriv din tekst her..."
+                        onChange={(e) => {
+                          setNisseMessage(e.target.value);
+                          setIsDoorDirty(true);
+                          setSaveNotice(null);
+                          setSaveError(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Block 2 */}
+                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
+                    <div className="text-sm font-semibold text-[#143326]">Afsnit 2 (valgfrit)</div>
+                    <ImageFieldEditor
+                      label={`Billede 2 til låge ${selectedDay} (valgfrit)`}
+                      helperText="Vises i fuld højde under afsnit 1."
+                      value={taskImage}
+                      onChange={(val) => {
+                        setTaskImage(val);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                    />
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-sm font-medium text-[#574942]">
+                          Tekst 2 (valgfrit)
+                        </label>
+                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
+                          {prompt.length}/1200
+                        </span>
+                      </div>
+                      <textarea
+                        rows={4}
+                        maxLength={1200}
+                        value={prompt}
+                        placeholder="Tilføj evt. mere tekst..."
+                        onChange={(e) => {
+                          setPrompt(e.target.value);
+                          setIsDoorDirty(true);
+                          setSaveNotice(null);
+                          setSaveError(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Block 3 */}
+                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
+                    <div className="text-sm font-semibold text-[#143326]">Afsnit 3 (valgfrit)</div>
+                    <ImageFieldEditor
+                      label={`Billede 3 til låge ${selectedDay} (valgfrit)`}
+                      helperText="Vises i fuld højde under afsnit 2."
+                      value={revealImage}
+                      onChange={(val) => {
+                        setRevealImage(val);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                    />
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-sm font-medium text-[#574942]">
+                          Tekst 3 (valgfrit)
+                        </label>
+                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
+                          {giftNote.length}/600
+                        </span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        maxLength={600}
+                        value={giftNote}
+                        placeholder="Tilføj evt. en afsluttende tekst eller hilsen..."
+                        onChange={(e) => {
+                          setGiftNote(e.target.value);
+                          setIsDoorDirty(true);
+                          setSaveNotice(null);
+                          setSaveError(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Extra optional images */}
+                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
+                    <div className="text-sm font-semibold text-[#143326]">
+                      Ekstra billeder (valgfrit)
+                    </div>
+                    <ImageFieldEditor
+                      label={`Billede 4 til låge ${selectedDay} (valgfrit)`}
+                      value={correctImage}
+                      onChange={(val) => {
+                        setCorrectImage(val);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                    />
+                    <ImageFieldEditor
+                      label={`Billede 5 til låge ${selectedDay} (valgfrit)`}
+                      value={wrongImage}
+                      onChange={(val) => {
+                        setWrongImage(val);
+                        setIsDoorDirty(true);
+                        setSaveNotice(null);
+                        setSaveError(null);
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -1515,6 +1682,8 @@ export function AdminDrawer({
                   }}
                 />
               </div>
+                </>
+              )}
 
               <button
                 type="submit"

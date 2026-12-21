@@ -73,7 +73,7 @@ const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
 const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
 const RESTARTED_DOORS_KEY_PREFIX = 'drillenissen_restarted_doors_v1_';
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 
 function readRestartedDoorsCache(uid: string): Record<number, boolean> {
   try {
@@ -1668,7 +1668,9 @@ export default function App() {
                               {isSolved
                                 ? 'Fundet · Tryk for at se dagens ledetråd igen'
                                 : isAvailable
-                                  ? 'Tryk for at åbne dagens låge'
+                                  ? door.taskType === 'text_images'
+                                    ? 'Tryk for at se tekst og billeder'
+                                    : 'Tryk for at åbne dagens låge'
                                   : 'Drillenissen holder lågen lukket til midnat'}
                             </div>
                           </div>
