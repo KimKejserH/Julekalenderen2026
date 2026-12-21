@@ -15,6 +15,7 @@ import {
 import type {
   CalendarConfig,
   CalendarDoor,
+  DoorBlock,
   DoorProgress,
   GalleryItem,
   StoryBlock,
@@ -33,6 +34,7 @@ interface GalleryDisplayItem {
 interface GalleryViewProps {
   config: CalendarConfig;
   doors: CalendarDoor[];
+  doorBlocks: DoorBlock[];
   storyBlocks: StoryBlock[];
   galleryItems: GalleryItem[];
   progressMap: Record<number, DoorProgress>;
@@ -48,6 +50,7 @@ interface GalleryViewProps {
 export function GalleryView({
   config,
   doors,
+  doorBlocks,
   storyBlocks,
   galleryItems,
   progressMap,
@@ -118,6 +121,18 @@ export function GalleryView({
 
       const baseLabel = `Låge ${door.day} · ${door.title}`;
       if (door.taskType === 'text_images') {
+        const blocksForDoor = doorBlocks
+          .filter((b) => b.day === door.day)
+          .sort((a, b) => a.order - b.order);
+        blocksForDoor.forEach((block, idx) => {
+          addImage(
+            `door-${door.day}-block-${block.id || idx}`,
+            block.image,
+            block.heading.trim()
+              ? `Låge ${door.day} · ${block.heading.trim()}`
+              : baseLabel
+          );
+        });
         addImage(`door-${door.day}-nisse`, door.nisseImage, baseLabel);
         addImage(`door-${door.day}-task`, door.taskImage, baseLabel);
         addImage(`door-${door.day}-reveal`, door.revealImage, baseLabel);
@@ -184,6 +199,7 @@ export function GalleryView({
     config,
     storyBlocks,
     doors,
+    doorBlocks,
     galleryItems,
     isAdminUnlocked,
     currentVisibleDoorDay,

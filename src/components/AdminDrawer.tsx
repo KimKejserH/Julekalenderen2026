@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Calendar,
   Check,
   Copy,
   Image as ImageIcon,
   LogOut,
+  Plus,
   RotateCcw,
   Save,
   Settings,
@@ -18,6 +21,7 @@ import type {
   CalendarConfig,
   CalendarDoor,
   DailyLockMode,
+  DoorBlock,
   TaskType,
 } from '../types/calendar';
 import {
@@ -28,6 +32,7 @@ import {
   saveCalendarConfig,
   saveCalendarDoor,
   saveDoorAudio,
+  saveDoorBlocks,
 } from '../services/calendarService';
 import {
   scrambleLettersDeterministically,
@@ -37,6 +42,7 @@ import {
 import { DEFAULT_FORKERT_IMG, DEFAULT_RIGTIG_IMG } from '../data/defaultDoors';
 import { AudioFieldEditor } from './AudioFieldEditor';
 import { ImageFieldEditor } from './ImageFieldEditor';
+import { invalidateDoorAudioCache } from '../utils/doorAudioCache';
 
 const DEFAULT_HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const DEFAULT_GIFT_IMG = '/src/assets/images/gift_reveal_box_1795881069943.jpg';
@@ -44,12 +50,49 @@ const DEFAULT_RAVEN_IMG = '/src/assets/images/raven_helper_nisse_1795881069748.j
 
 export type AdminTab = 'doors' | 'content' | 'settings';
 
+interface DraftDoorBlock {
+  id: string;
+  heading: string;
+  text: string;
+  image: string;
+}
+
+function makeDoorBlockId(day: number): string {
+  return `d${String(day).padStart(2, '0')}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function buildLegacyTextImageBlocks(door: CalendarDoor): DraftDoorBlock[] {
+  const list: DraftDoorBlock[] = [];
+  const pushIf = (suffix: string, text: string | undefined, image: string | undefined) => {
+    const cleanText = (text ?? '').trim();
+    const cleanImage = (image ?? '').trim();
+    if (!cleanText && !cleanImage) return;
+    list.push({
+      id: `d${String(door.day).padStart(2, '0')}_legacy_${suffix}`,
+      heading: '',
+      text: cleanText,
+      image: cleanImage,
+    });
+  };
+  pushIf('1', door.nisseMessage, door.nisseImage);
+  pushIf('2', door.prompt, door.taskImage);
+  pushIf('3', door.giftNote, door.revealImage);
+  if (door.correctImage && door.correctImage !== DEFAULT_RIGTIG_IMG) {
+    pushIf('4', '', door.correctImage);
+  }
+  if (door.wrongImage && door.wrongImage !== DEFAULT_FORKERT_IMG) {
+    pushIf('5', '', door.wrongImage);
+  }
+  return list;
+}
+
 interface AdminDrawerProps {
   open: boolean;
   onClose: () => void;
   onLogoutAdmin: () => void;
   config: CalendarConfig;
   doors: CalendarDoor[];
+  doorBlocks: DoorBlock[];
   simulatedDay: number | null;
   onChangeSimulatedDay: (day: number | null) => void;
   initialDayToEdit?: number;
@@ -64,6 +107,7 @@ export function AdminDrawer({
   onLogoutAdmin,
   config,
   doors,
+  doorBlocks,
   simulatedDay,
   onChangeSimulatedDay,
   initialDayToEdit = 1,
@@ -96,6 +140,7 @@ export function AdminDrawer({
   const [taskAudioDirty, setTaskAudioDirty] = useState(false);
   const [loadingTaskAudio, setLoadingTaskAudio] = useState(false);
   const [hadExistingDoorAudio, setHadExistingDoorAudio] = useState(false);
+  const [draftDoorBlocks, setDraftDoorBlocks] = useState<DraftDoorBlock[]>([]);
 
   // Global content & images form state
   const [cfgTitle, setCfgTitle] = useState(config.title);
@@ -243,6 +288,28 @@ export function AdminDrawer({
       found.quizOptions[2] ?? '',
     ]);
     setTaskAudioName(found.taskAudioName ?? '');
+    const savedBlocks = doorBlocks
+      .filter((b) => b.day === selectedDay)
+      .sort((a, b) => a.order - b.order);
+    if (savedBlocks.length > 0) {
+      setDraftDoorBlocks(
+        savedBlocks.map((b) => ({
+          id: b.id,
+          heading: b.heading,
+          text: b.text,
+          image: b.image,
+        }))
+      );
+    } else if (found.taskType === 'text_images') {
+      const migrated = buildLegacyTextImageBlocks(found);
+      setDraftDoorBlocks(
+        migrated.length > 0
+          ? migrated
+          : [{ id: makeDoorBlockId(selectedDay), heading: '', text: '', image: '' }]
+      );
+    } else {
+      setDraftDoorBlocks([]);
+    }
     setIsDoorDirty(false);
     setManualWordOrderEdited(false);
 
@@ -256,12 +323,17 @@ export function AdminDrawer({
       }
       preserveFeedbackOnSwitchRef.current = false;
     }
-  }, [selectedDay, doors, open, isDoorDirty]);
+  }, [selectedDay, doors, doorBlocks, open, isDoorDirty]);
 
   useEffect(() => {
     if (!open) return;
     const found = doors.find((d) => d.day === selectedDay);
-    if (!found || (found.taskType !== 'guess_sound' && !found.taskAudioName)) {
+    if (
+      !found ||
+      (found.taskType !== 'guess_sound' &&
+        found.taskType !== 'text_images' &&
+        !found.taskAudioName)
+    ) {
       setLoadingTaskAudio(false);
       return;
     }
@@ -363,7 +435,7 @@ export function AdminDrawer({
           : Math.max(0, parsedOptions.length - 1);
 
     const finalAudioName =
-      taskType === 'guess_sound'
+      taskType === 'guess_sound' || taskType === 'text_images'
         ? taskAudioName.trim() || (taskAudioData.trim() ? 'Lydfil' : '')
         : '';
 
@@ -371,9 +443,9 @@ export function AdminDrawer({
       door: {
         day: selectedDay,
         title,
-        nisseMessage,
+        nisseMessage: isTextImages ? '' : nisseMessage,
         taskType,
-        prompt,
+        prompt: isTextImages ? '' : prompt,
         acceptedAnswers: isTextImages ? [] : parsedAnswers,
         quizOptions: isTextImages ? [] : parsedOptions,
         correctOptionIndex: isTextImages
@@ -383,12 +455,12 @@ export function AdminDrawer({
         ravenTask: current.ravenTask || 'Hjælp mor med dagens opgave!',
         ravenButtonLabel: current.ravenButtonLabel || 'Hjælp aktiveret!',
         hidingSpot: isTextImages ? '' : hidingSpot,
-        giftNote,
-        taskImage,
-        revealImage,
-        correctImage,
-        wrongImage,
-        nisseImage,
+        giftNote: isTextImages ? '' : giftNote,
+        taskImage: isTextImages ? '' : taskImage,
+        revealImage: isTextImages ? '' : revealImage,
+        correctImage: isTextImages ? '' : correctImage,
+        wrongImage: isTextImages ? '' : wrongImage,
+        nisseImage: isTextImages ? '' : nisseImage,
         taskAudioName: finalAudioName,
         ownerUid: current.ownerUid,
         allowedEmails: config.allowedEmails,
@@ -413,7 +485,7 @@ export function AdminDrawer({
       }
 
       if (taskAudioDirty) {
-        if (taskAudioData.trim()) {
+        if (taskAudioData.trim() && (draftDoor.taskType === 'guess_sound' || draftDoor.taskType === 'text_images')) {
           await saveDoorAudio({
             day: selectedDay,
             audioData: taskAudioData,
@@ -421,11 +493,44 @@ export function AdminDrawer({
             ownerUid: current.ownerUid,
           });
           setHadExistingDoorAudio(true);
+          invalidateDoorAudioCache(selectedDay);
         } else if (hadExistingDoorAudio) {
           await deleteDoorAudio(selectedDay);
           setHadExistingDoorAudio(false);
+          invalidateDoorAudioCache(selectedDay);
         }
         setTaskAudioDirty(false);
+      } else if (
+        hadExistingDoorAudio &&
+        draftDoor.taskType !== 'guess_sound' &&
+        draftDoor.taskType !== 'text_images'
+      ) {
+        await deleteDoorAudio(selectedDay);
+        setHadExistingDoorAudio(false);
+        invalidateDoorAudioCache(selectedDay);
+      }
+
+      const existingDayBlockIds = doorBlocks
+        .filter((b) => b.day === selectedDay)
+        .map((b) => b.id);
+
+      if (draftDoor.taskType === 'text_images') {
+        const nonEmptyBlocks = draftDoorBlocks.filter(
+          (b) => b.heading.trim() || b.text.trim() || b.image.trim()
+        );
+        await saveDoorBlocks({
+          config: { ...config, ownerUid: current.ownerUid },
+          day: selectedDay,
+          blocks: nonEmptyBlocks,
+          existingBlockIds: existingDayBlockIds,
+        });
+      } else if (existingDayBlockIds.length > 0) {
+        await saveDoorBlocks({
+          config: { ...config, ownerUid: current.ownerUid },
+          day: selectedDay,
+          blocks: [],
+          existingBlockIds: existingDayBlockIds,
+        });
       }
 
       await saveCalendarDoor(draftDoor);
@@ -456,6 +561,7 @@ export function AdminDrawer({
       let sourceDoorToCopy: Omit<CalendarDoor, 'updatedAt'> = sourceSaved;
       let sourceAudioDataOverride: string | undefined;
       let sourceAudioNameOverride: string | undefined;
+      let sourceBlocksToCopy: DraftDoorBlock[] = [];
 
       if (copyFromDay === selectedDay) {
         const { door: draftDoor, error: validationError } = buildDoorDraftFromForm(sourceSaved);
@@ -467,17 +573,42 @@ export function AdminDrawer({
         sourceDoorToCopy = draftDoor;
         sourceAudioDataOverride = taskAudioData;
         sourceAudioNameOverride = draftDoor.taskAudioName;
+        if (draftDoor.taskType === 'text_images') {
+          sourceBlocksToCopy = draftDoorBlocks.filter(
+            (b) => b.heading.trim() || b.text.trim() || b.image.trim()
+          );
+        }
+      } else if (sourceSaved.taskType === 'text_images') {
+        const savedSourceBlocks = doorBlocks
+          .filter((b) => b.day === copyFromDay)
+          .sort((a, b) => a.order - b.order);
+        sourceBlocksToCopy =
+          savedSourceBlocks.length > 0
+            ? savedSourceBlocks.map((b) => ({
+                id: b.id,
+                heading: b.heading,
+                text: b.text,
+                image: b.image,
+              }))
+            : buildLegacyTextImageBlocks(sourceSaved);
       }
 
+      const targetExistingBlockIds = doorBlocks
+        .filter((b) => b.day === copyToDay)
+        .map((b) => b.id);
+
       const result = await copyCalendarDoor({
+        config,
         sourceDoor: sourceDoorToCopy,
         sourceAudioData: sourceAudioDataOverride,
         sourceAudioName: sourceAudioNameOverride,
+        sourceBlocks: sourceBlocksToCopy,
         targetDay: copyToDay,
         targetOwnerUid: targetDoor.ownerUid,
         allowedEmails: config.allowedEmails,
         targetHasExistingAudio:
           targetDoor.taskType === 'guess_sound' || Boolean(targetDoor.taskAudioName),
+        targetExistingBlockIds,
       });
 
       setIsDoorDirty(false);
@@ -485,6 +616,7 @@ export function AdminDrawer({
       setTaskAudioData(result.audioData);
       setTaskAudioName(result.audioName);
       setHadExistingDoorAudio(result.copiedAudio);
+      invalidateDoorAudioCache(copyToDay);
       setCopyPanelOpen(false);
       setSaveNotice(
         `Alt indhold fra låge ${copyFromDay} er kopieret og gemt på låge ${copyToDay}!`
@@ -977,6 +1109,11 @@ export function AdminDrawer({
                       } else if (nextType === 'text_images') {
                         if (correctImage === DEFAULT_RIGTIG_IMG) setCorrectImage('');
                         if (wrongImage === DEFAULT_FORKERT_IMG) setWrongImage('');
+                        if (draftDoorBlocks.length === 0) {
+                          setDraftDoorBlocks([
+                            { id: makeDoorBlockId(selectedDay), heading: '', text: '', image: '' },
+                          ]);
+                        }
                       } else if (taskType === 'text_images') {
                         if (!correctImage) setCorrectImage(DEFAULT_RIGTIG_IMG);
                         if (!wrongImage) setWrongImage(DEFAULT_FORKERT_IMG);
@@ -1002,154 +1139,189 @@ export function AdminDrawer({
               </div>
 
               {taskType === 'text_images' ? (
-                <div className="space-y-5">
+                <div className="space-y-4">
                   <div className="bg-[#FDF4DC]/65 border border-[#C6923A]/60 rounded-2xl p-4 text-sm text-[#574942] leading-relaxed">
-                    Denne låge åbner direkte til ren tekst og billeder — ingen opgave, ingen hint og intet gemmested. Tomme felter springes automatisk over, og billederne vises altid i fuld højde.
+                    Denne låge åbner direkte til ren tekst og billeder — ingen opgave, ingen hint og intet gemmested. Tilføj så mange afsnit du vil, flyt rundt på dem, og billederne vises altid i fuld højde.
                   </div>
 
-                  {/* Block 1 */}
-                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
-                    <div className="text-sm font-semibold text-[#143326]">Afsnit 1</div>
-                    <ImageFieldEditor
-                      label={`Billede 1 til låge ${selectedDay} (valgfrit)`}
-                      helperText="Vises øverst på lågen i fuld højde."
-                      value={nisseImage}
-                      onChange={(val) => {
-                        setNisseImage(val);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                    />
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-sm font-medium text-[#574942]">
-                          Tekst 1 (valgfrit)
-                        </label>
-                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
-                          {nisseMessage.length}/1200
+                  <AudioFieldEditor
+                    label={`Lydfil, der spiller når låge ${selectedDay} åbnes (valgfrit)`}
+                    helperText="Filen indlæses automatisk, så snart kalenderen åbner, så den er klar til at spille med det samme, når lågen åbnes."
+                    audioData={taskAudioData}
+                    fileName={taskAudioName}
+                    loading={loadingTaskAudio}
+                    onChange={(nextData, nextName) => {
+                      setTaskAudioData(nextData);
+                      setTaskAudioName(nextName);
+                      setTaskAudioDirty(true);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
+                  />
+
+                  {draftDoorBlocks.map((block, idx) => (
+                    <div
+                      key={block.id}
+                      className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#143326]">
+                          Afsnit {idx + 1}
                         </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => {
+                              setDraftDoorBlocks((prev) => {
+                                if (idx <= 0) return prev;
+                                const next = [...prev];
+                                [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                return next;
+                              });
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            aria-label="Flyt afsnit op"
+                            className="min-h-[38px] min-w-[38px] rounded-lg border border-[#E4D9C8] bg-[#FFFDF9] flex items-center justify-center text-[#143326] hover:border-[#C6923A] disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowUp className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === draftDoorBlocks.length - 1}
+                            onClick={() => {
+                              setDraftDoorBlocks((prev) => {
+                                if (idx >= prev.length - 1) return prev;
+                                const next = [...prev];
+                                [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                                return next;
+                              });
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            aria-label="Flyt afsnit ned"
+                            className="min-h-[38px] min-w-[38px] rounded-lg border border-[#E4D9C8] bg-[#FFFDF9] flex items-center justify-center text-[#143326] hover:border-[#C6923A] disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowDown className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftDoorBlocks((prev) => prev.filter((_, i) => i !== idx));
+                              setIsDoorDirty(true);
+                              setSaveNotice(null);
+                              setSaveError(null);
+                            }}
+                            aria-label="Slet afsnit"
+                            className="min-h-[38px] min-w-[38px] rounded-lg border border-[#A61C24]/30 bg-[#A61C24]/5 flex items-center justify-center text-[#A61C24] hover:bg-[#A61C24]/15 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                      <textarea
-                        rows={4}
-                        maxLength={1200}
-                        value={nisseMessage}
-                        placeholder="Skriv din tekst her..."
-                        onChange={(e) => {
-                          setNisseMessage(e.target.value);
+
+                      <ImageFieldEditor
+                        label={`Billede til afsnit ${idx + 1} (valgfrit)`}
+                        helperText="Vises i fuld højde på lågen."
+                        value={block.image}
+                        onChange={(val) => {
+                          setDraftDoorBlocks((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, image: val } : item
+                            )
+                          );
                           setIsDoorDirty(true);
                           setSaveNotice(null);
                           setSaveError(null);
                         }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
                       />
-                    </div>
-                  </div>
 
-                  {/* Block 2 */}
-                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
-                    <div className="text-sm font-semibold text-[#143326]">Afsnit 2 (valgfrit)</div>
-                    <ImageFieldEditor
-                      label={`Billede 2 til låge ${selectedDay} (valgfrit)`}
-                      helperText="Vises i fuld højde under afsnit 1."
-                      value={taskImage}
-                      onChange={(val) => {
-                        setTaskImage(val);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                    />
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-sm font-medium text-[#574942]">
-                          Tekst 2 (valgfrit)
-                        </label>
-                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
-                          {prompt.length}/1200
-                        </span>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-sm font-medium text-[#574942]">
+                            Overskrift til afsnittet (valgfri)
+                          </label>
+                          <span className="text-xs font-mono-tabular text-[#6B5A50]">
+                            {block.heading.length}/120
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={block.heading}
+                          placeholder="F.eks.: En hyggelig julehilsen"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftDoorBlocks((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, heading: val } : item
+                              )
+                            );
+                            setIsDoorDirty(true);
+                            setSaveNotice(null);
+                            setSaveError(null);
+                          }}
+                          className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
+                        />
                       </div>
-                      <textarea
-                        rows={4}
-                        maxLength={1200}
-                        value={prompt}
-                        placeholder="Tilføj evt. mere tekst..."
-                        onChange={(e) => {
-                          setPrompt(e.target.value);
-                          setIsDoorDirty(true);
-                          setSaveNotice(null);
-                          setSaveError(null);
-                        }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
-                      />
-                    </div>
-                  </div>
 
-                  {/* Block 3 */}
-                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
-                    <div className="text-sm font-semibold text-[#143326]">Afsnit 3 (valgfrit)</div>
-                    <ImageFieldEditor
-                      label={`Billede 3 til låge ${selectedDay} (valgfrit)`}
-                      helperText="Vises i fuld højde under afsnit 2."
-                      value={revealImage}
-                      onChange={(val) => {
-                        setRevealImage(val);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                    />
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-sm font-medium text-[#574942]">
-                          Tekst 3 (valgfrit)
-                        </label>
-                        <span className="text-xs font-mono-tabular text-[#6B5A50]">
-                          {giftNote.length}/600
-                        </span>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-sm font-medium text-[#574942]">
+                            Tekst til afsnittet (valgfri)
+                          </label>
+                          <span className="text-xs font-mono-tabular text-[#6B5A50]">
+                            {block.text.length}/4000
+                          </span>
+                        </div>
+                        <textarea
+                          rows={4}
+                          maxLength={4000}
+                          value={block.text}
+                          placeholder="Skriv din tekst her..."
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftDoorBlocks((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, text: val } : item
+                              )
+                            );
+                            setIsDoorDirty(true);
+                            setSaveNotice(null);
+                            setSaveError(null);
+                          }}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base leading-relaxed"
+                        />
                       </div>
-                      <textarea
-                        rows={3}
-                        maxLength={600}
-                        value={giftNote}
-                        placeholder="Tilføj evt. en afsluttende tekst eller hilsen..."
-                        onChange={(e) => {
-                          setGiftNote(e.target.value);
-                          setIsDoorDirty(true);
-                          setSaveNotice(null);
-                          setSaveError(null);
-                        }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#E4D9C8] text-base"
-                      />
                     </div>
-                  </div>
+                  ))}
 
-                  {/* Extra optional images */}
-                  <div className="bg-[#F8F4EC] border border-[#E4D9C8] rounded-2xl p-4 space-y-3">
-                    <div className="text-sm font-semibold text-[#143326]">
-                      Ekstra billeder (valgfrit)
-                    </div>
-                    <ImageFieldEditor
-                      label={`Billede 4 til låge ${selectedDay} (valgfrit)`}
-                      value={correctImage}
-                      onChange={(val) => {
-                        setCorrectImage(val);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                    />
-                    <ImageFieldEditor
-                      label={`Billede 5 til låge ${selectedDay} (valgfrit)`}
-                      value={wrongImage}
-                      onChange={(val) => {
-                        setWrongImage(val);
-                        setIsDoorDirty(true);
-                        setSaveNotice(null);
-                        setSaveError(null);
-                      }}
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    disabled={draftDoorBlocks.length >= 100}
+                    onClick={() => {
+                      setDraftDoorBlocks((prev) => [
+                        ...prev,
+                        {
+                          id: makeDoorBlockId(selectedDay),
+                          heading: '',
+                          text: '',
+                          image: '',
+                        },
+                      ]);
+                      setIsDoorDirty(true);
+                      setSaveNotice(null);
+                      setSaveError(null);
+                    }}
+                    className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#FDF4DC] border-2 border-[#F2C964] text-[#143326] text-base font-semibold hover:bg-[#F3E7CF] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-5 h-5" />
+                    <span>Tilføj nyt afsnit med tekst og billede</span>
+                  </button>
                 </div>
               ) : (
                 <>

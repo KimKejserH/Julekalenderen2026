@@ -54,6 +54,10 @@ function getOrCreateContext(): AudioContext | null {
   return sharedCtx;
 }
 
+export function getSharedAudioContext(): AudioContext | null {
+  return getOrCreateContext();
+}
+
 /**
  * Shared warm room bus: dry signal + soft lowpass-filtered Christmas room echo.
  * This removes the dry "arcade/pinball" harshness and gives a cozy music-box / living-room feel.

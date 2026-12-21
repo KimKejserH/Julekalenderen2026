@@ -17,4 +17,5 @@ export const DIRTY_DOZEN_TESTS = [
   { name: 'Oversized acceptedAnswers array (>10)', expected: 'PERMISSION_DENIED' },
   { name: 'Cross-user list scraping on /userProgress', expected: 'PERMISSION_DENIED' },
   { name: 'Non-owner uploading or listing /doorAudio', expected: 'PERMISSION_DENIED' },
+  { name: 'Non-owner writing or oversized/invalid day on /doorBlocks', expected: 'PERMISSION_DENIED' },
 ] as const;

@@ -247,6 +247,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDoorBlock(data) {
+      return data.keys().hasAll([
+          'day', 'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'day', 'order', 'heading', 'text', 'image', 'ownerUid', 'allowedEmails', 'updatedAt'
+        ])
+        && data.day is int && data.day >= 1 && data.day <= 24
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && isValidString(data.heading, 0, 120)
+        && isValidString(data.text, 0, 4000)
+        && isValidString(data.image, 0, 200000)
+        && isValidId(data.ownerUid)
+        && isValidEmailList(data.allowedEmails, 10)
+        && data.updatedAt is timestamp;
+    }
+
     function isValidGalleryItem(data) {
       return data.keys().hasAll([
           'order', 'image', 'caption', 'ownerUid', 'allowedEmails', 'createdAt', 'updatedAt'
@@ -552,6 +569,33 @@ service cloud.firestore {
           && isCalendarOwner(calendarId)
           && isValidStoryBlock(incoming())
           && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'heading', 'text', 'image', 'allowedEmails', 'updatedAt'
+          ]);
+        allow delete: if isValidId(calendarId) && isValidId(blockId) && isCalendarOwner(calendarId);
+      }
+
+      match /doorBlocks/{blockId} {
+        allow get: if isValidId(calendarId) && isValidId(blockId) && isCalendarMember(calendarId);
+        allow list: if isSignedIn() && (
+          isBootstrappedAdmin()
+          || existing().ownerUid == request.auth.uid
+          || request.auth.token.email in existing().allowedEmails
+          || request.auth.token.email.lower() in existing().allowedEmails
+        );
+        allow create: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidDoorBlock(incoming())
+          && incoming().ownerUid == calendarDoc(calendarId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(calendarId)
+          && isValidId(blockId)
+          && isCalendarOwner(calendarId)
+          && isValidDoorBlock(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().day == existing().day
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'order', 'heading', 'text', 'image', 'allowedEmails', 'updatedAt'

@@ -45,6 +45,18 @@ export interface StoryBlock {
   updatedAt?: unknown;
 }
 
+export interface DoorBlock {
+  id: string;
+  day: number;
+  order: number;
+  heading: string;
+  text: string;
+  image: string;
+  ownerUid: string;
+  allowedEmails: string[];
+  updatedAt?: unknown;
+}
+
 export interface GalleryItem {
   id: string;
   order: number;

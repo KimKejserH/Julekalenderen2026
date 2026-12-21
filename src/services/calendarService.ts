@@ -22,6 +22,7 @@ import type {
   CalendarConfig,
   CalendarDoor,
   DoorAudio,
+  DoorBlock,
   DoorProgress,
   GalleryItem,
   StoryBlock,
@@ -213,6 +214,16 @@ export async function saveCalendarConfig(
         });
       });
 
+      const doorBlocksSnap = await getDocs(
+        collection(db, 'calendars', CALENDAR_ID, 'doorBlocks')
+      );
+      doorBlocksSnap.forEach((b) => {
+        batch.update(b.ref, {
+          allowedEmails: nextAllowed,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
       const gallerySnap = await getDocs(collection(db, 'calendars', CALENDAR_ID, 'galleryItems'));
       gallerySnap.forEach((g) => {
         batch.update(g.ref, {
@@ -283,6 +294,67 @@ export async function saveStory(params: {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `calendars/${CALENDAR_ID}/storyBlocks`);
+  }
+}
+
+export async function saveDoorBlocks(params: {
+  config: CalendarConfig;
+  day: number;
+  blocks: Array<Pick<DoorBlock, 'id' | 'heading' | 'text' | 'image'>>;
+  existingBlockIds: string[];
+}): Promise<void> {
+  const { config, day, blocks, existingBlockIds } = params;
+  const safeDay = Math.min(24, Math.max(1, Math.round(day)));
+  const dayPrefix = `d${String(safeDay).padStart(2, '0')}_`;
+  const nextAllowed = Array.from(
+    new Set(
+      [
+        config.ownerEmail,
+        config.ownerEmail.toLowerCase(),
+        ...config.allowedEmails,
+      ]
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
+
+  const keptIds = new Set<string>();
+  const cleanExisting = new Set(existingBlockIds);
+  try {
+    const batch = writeBatch(db);
+
+    blocks.slice(0, 100).forEach((block, index) => {
+      const sanitizedRaw = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
+      const baseId =
+        sanitizedRaw && cleanExisting.has(sanitizedRaw)
+          ? sanitizedRaw
+          : sanitizedRaw && sanitizedRaw.startsWith(dayPrefix)
+            ? sanitizedRaw.slice(0, 128)
+            : `${dayPrefix}${sanitizedRaw || `block_${Date.now()}_${index + 1}`}`.slice(0, 128);
+      keptIds.add(baseId);
+      const blockRef = doc(db, 'calendars', CALENDAR_ID, 'doorBlocks', baseId);
+      batch.set(blockRef, {
+        day: safeDay,
+        order: index,
+        heading: block.heading.trim().slice(0, 120),
+        text: block.text.trim().slice(0, 4000),
+        image: sanitizeImageValue(block.image),
+        ownerUid: config.ownerUid,
+        allowedEmails: nextAllowed,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    existingBlockIds.forEach((oldId) => {
+      if (!keptIds.has(oldId)) {
+        const oldRef = doc(db, 'calendars', CALENDAR_ID, 'doorBlocks', oldId);
+        batch.delete(oldRef);
+      }
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `calendars/${CALENDAR_ID}/doorBlocks`);
   }
 }
 
@@ -469,22 +541,28 @@ export async function deleteDoorAudio(day: number): Promise<void> {
 }
 
 export async function copyCalendarDoor(params: {
+  config: CalendarConfig;
   sourceDoor: Omit<CalendarDoor, 'updatedAt'>;
   sourceAudioData?: string;
   sourceAudioName?: string;
+  sourceBlocks?: Array<Pick<DoorBlock, 'id' | 'heading' | 'text' | 'image'>>;
   targetDay: number;
   targetOwnerUid: string;
   allowedEmails: string[];
   targetHasExistingAudio?: boolean;
+  targetExistingBlockIds?: string[];
 }): Promise<{ copiedAudio: boolean; audioData: string; audioName: string }> {
   const {
+    config,
     sourceDoor,
     sourceAudioData,
     sourceAudioName,
+    sourceBlocks,
     targetDay,
     targetOwnerUid,
     allowedEmails,
     targetHasExistingAudio,
+    targetExistingBlockIds = [],
   } = params;
 
   const needsAudio =
@@ -526,6 +604,28 @@ export async function copyCalendarDoor(params: {
     }
   } else if (targetHasExistingAudio) {
     await deleteDoorAudio(targetDay);
+  }
+
+  if (sourceDoor.taskType === 'text_images') {
+    const blocksToCopy = (sourceBlocks ?? []).map((b, idx) => ({
+      id: `d${String(targetDay).padStart(2, '0')}_cp_${Date.now()}_${idx + 1}`,
+      heading: b.heading,
+      text: b.text,
+      image: b.image,
+    }));
+    await saveDoorBlocks({
+      config: { ...config, ownerUid: targetOwnerUid, allowedEmails },
+      day: targetDay,
+      blocks: blocksToCopy,
+      existingBlockIds: targetExistingBlockIds,
+    });
+  } else if (targetExistingBlockIds.length > 0) {
+    await saveDoorBlocks({
+      config: { ...config, ownerUid: targetOwnerUid, allowedEmails },
+      day: targetDay,
+      blocks: [],
+      existingBlockIds: targetExistingBlockIds,
+    });
   }
 
   await saveCalendarDoor({

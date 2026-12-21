@@ -23,6 +23,7 @@ import { DEFAULT_CONFIG_BASE, DEFAULT_DOOR_TEMPLATES } from './data/defaultDoors
 import type {
   CalendarConfig,
   CalendarDoor,
+  DoorBlock,
   DoorProgress,
   GalleryItem,
   PublicFrontpage,
@@ -68,12 +69,18 @@ import {
   stopStoryMusic,
   unlockChristmasAudio,
 } from './utils/christmasSounds';
+import {
+  clearDoorAudioCache,
+  playPreloadedDoorAudio,
+  preloadDoorAudio,
+  stopDoorAudioPlayback,
+} from './utils/doorAudioCache';
 
 const HERO_IMG = '/src/assets/images/hero_drillenisse_1795881068539.jpg';
 const FRONTPAGE_CACHE_KEY = 'drillenissen_frontpage_cache_v1';
 const STARTED_CALENDAR_KEY_PREFIX = 'drillenissen_started_calendar_v1_';
 const RESTARTED_DOORS_KEY_PREFIX = 'drillenissen_restarted_doors_v1_';
-const APP_VERSION = '1.9';
+const APP_VERSION = '1.11';
 
 function readRestartedDoorsCache(uid: string): Record<number, boolean> {
   try {
@@ -164,6 +171,7 @@ export default function App() {
   const hasSyncedDec1Ref = React.useRef(false);
   const hasSyncedFeedbackImgsRef = React.useRef(false);
   const [doors, setDoors] = useState<CalendarDoor[]>([]);
+  const [doorBlocks, setDoorBlocks] = useState<DoorBlock[]>([]);
   const [storyBlocks, setStoryBlocks] = useState<StoryBlock[]>([]);
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [userProgressMap, setUserProgressMap] = useState<Record<number, DoorProgress>>({});
@@ -419,8 +427,10 @@ export default function App() {
       if (!nextUser) {
         resetWelcomeSoundForSession();
         stopStoryMusic();
+        clearDoorAudioCache();
         setConfig(null);
         setDoors([]);
+        setDoorBlocks([]);
         setStoryBlocks([]);
         setGalleryItems([]);
         setUserProgressMap({});
@@ -518,6 +528,7 @@ export default function App() {
     const legacyProgressPath = `calendars/${CALENDAR_ID}/progress`;
     const userStatePath = `calendars/${CALENDAR_ID}/userStates/${user.uid}`;
     const storyPath = `calendars/${CALENDAR_ID}/storyBlocks`;
+    const doorBlocksPath = `calendars/${CALENDAR_ID}/doorBlocks`;
 
     const doorsQuery = query(
       collection(db, 'calendars', CALENDAR_ID, 'doors'),
@@ -536,6 +547,11 @@ export default function App() {
 
     const storyQuery = query(
       collection(db, 'calendars', CALENDAR_ID, 'storyBlocks'),
+      where('allowedEmails', 'array-contains', userEmail)
+    );
+
+    const doorBlocksQuery = query(
+      collection(db, 'calendars', CALENDAR_ID, 'doorBlocks'),
       where('allowedEmails', 'array-contains', userEmail)
     );
 
@@ -616,12 +632,26 @@ export default function App() {
       }
     );
 
+    const unsubDoorBlocks = onSnapshot(
+      doorBlocksQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<DoorBlock, 'id'>), id: d.id }))
+          .sort((a, b) => a.day - b.day || a.order - b.order);
+        setDoorBlocks(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, doorBlocksPath);
+      }
+    );
+
     return () => {
       unsubDoors();
       unsubUserProgress();
       unsubLegacyProgress();
       unsubUserState();
       unsubStory();
+      unsubDoorBlocks();
     };
   }, [authReady, user, config]);
 
@@ -826,7 +856,7 @@ export default function App() {
     return next;
   }, [isAdminUnlocked, testProgressMap, progressMap, restartedDoors]);
 
-  const effectiveDoors = useMemo(() => {
+  const effectiveDoors = useMemo<CalendarDoor[]>(() => {
     if (doors.length > 0) return doors;
     if (!config || !user) return [];
     return DEFAULT_DOOR_TEMPLATES.map((t) => ({
@@ -901,6 +931,42 @@ export default function App() {
       (user.uid === config.ownerUid ||
         (user.email ?? '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL)
   );
+
+  // Preload audio for openable text_images doors as soon as the calendar loads so playback is instant on open
+  useEffect(() => {
+    if (!authReady || !user || !config || effectiveDoors.length === 0) return;
+    effectiveDoors.forEach((door) => {
+      const audioName = door.taskAudioName?.trim();
+      if (door.taskType !== 'text_images' || !audioName) return;
+      if (!isAdminUnlocked && door.day > currentVisibleDoorDay) return;
+      const cacheKey = `${audioName}::${String(door.updatedAt ?? '')}`;
+      void preloadDoorAudio(door.day, cacheKey);
+    });
+  }, [authReady, user, config, effectiveDoors, isAdminUnlocked, currentVisibleDoorDay]);
+
+  const handleOpenDoor = (door: CalendarDoor) => {
+    const availability = availabilities[door.day];
+    const isSolved = availability?.status === 'solved';
+    if (
+      availability?.canOpen &&
+      door.taskType === 'text_images' &&
+      door.taskAudioName?.trim()
+    ) {
+      markWelcomeSoundHandled();
+      stopChristmasWelcomeSound();
+      stopStoryMusic();
+      if (soundOn) {
+        unlockChristmasAudio();
+        const cacheKey = `${door.taskAudioName.trim()}::${String(door.updatedAt ?? '')}`;
+        void playPreloadedDoorAudio(door.day, { cacheKey });
+      }
+    } else if (availability?.canOpen || isSolved) {
+      playDoorOpenSound();
+    } else {
+      playDoorLockedSound();
+    }
+    setActiveDoorDay(door.day);
+  };
 
   // Loading state
   if (!authReady) {
@@ -1082,6 +1148,7 @@ export default function App() {
                   } else {
                     stopChristmasWelcomeSound();
                     stopStoryMusic();
+                    stopDoorAudioPlayback();
                   }
                 }}
                 aria-label={soundOn ? 'Slå julelyde fra' : 'Slå julelyde til'}
@@ -1391,6 +1458,7 @@ export default function App() {
             <GalleryView
               config={config}
               doors={isGalleryLocked ? [] : effectiveDoors}
+              doorBlocks={isGalleryLocked ? [] : doorBlocks}
               storyBlocks={isGalleryLocked ? [] : storyBlocks}
               galleryItems={isGalleryLocked ? [] : galleryItems}
               progressMap={progressMap}
@@ -1520,14 +1588,7 @@ export default function App() {
                         <button
                           key={door.day}
                           type="button"
-                          onClick={() => {
-                            if (availability?.canOpen || isSolved) {
-                              playDoorOpenSound();
-                            } else {
-                              playDoorLockedSound();
-                            }
-                            setActiveDoorDay(door.day);
-                          }}
+                          onClick={() => handleOpenDoor(door)}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
                           className={`group relative w-full min-w-0 overflow-hidden min-h-[112px] sm:min-h-[128px] landscape-door-card rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-lg ${
                             isSolved
@@ -1586,14 +1647,7 @@ export default function App() {
                         <button
                           key={door.day}
                           type="button"
-                          onClick={() => {
-                            if (availability?.canOpen || isSolved) {
-                              playDoorOpenSound();
-                            } else {
-                              playDoorLockedSound();
-                            }
-                            setActiveDoorDay(door.day);
-                          }}
+                          onClick={() => handleOpenDoor(door)}
                           aria-label={`Låge ${door.day}: ${availability?.reason ?? ''}`}
                           className={`group relative w-full min-w-0 overflow-hidden min-h-[280px] sm:min-h-[320px] rounded-3xl p-6 sm:p-8 grid grid-rows-[1fr_auto_1fr] gap-3 transition-transform duration-150 active:scale-[0.985] cursor-pointer shadow-2xl ${
                             isSolved
@@ -1736,6 +1790,9 @@ export default function App() {
         {/* Door Bottom Sheet */}
         <DoorSheet
           door={activeDoor}
+          doorBlocks={
+            activeDoorDay ? doorBlocks.filter((b) => b.day === activeDoorDay) : undefined
+          }
           availability={activeDoorDay ? availabilities[activeDoorDay] : null}
           progress={activeDoorDay ? effectiveProgressMap[activeDoorDay] : undefined}
           recipientName={config.recipientName}
@@ -1744,6 +1801,7 @@ export default function App() {
           defaultCorrectImage={config.defaultCorrectImage}
           defaultWrongImage={config.defaultWrongImage}
           isAdminUnlocked={isAdminUnlocked}
+          soundEnabled={soundOn}
           onEditDoor={(day) => {
             setAdminEditDay(day);
             setAdminTab('doors');
@@ -1763,7 +1821,10 @@ export default function App() {
               return next;
             });
           }}
-          onClose={() => setActiveDoorDay(null)}
+          onClose={() => {
+            stopDoorAudioPlayback();
+            setActiveDoorDay(null);
+          }}
           onSolveDoor={async (day, ravenHelped) => {
             const effectiveDateKey = getEffectiveDateKey(isAdminUnlocked ? simulatedDay : null);
             if (isAdminUnlocked) {
@@ -1833,6 +1894,7 @@ export default function App() {
           onLogoutAdmin={handleAdminLogout}
           config={config}
           doors={effectiveDoors}
+          doorBlocks={doorBlocks}
           simulatedDay={simulatedDay}
           onChangeSimulatedDay={setSimulatedDay}
           initialDayToEdit={adminEditDay}

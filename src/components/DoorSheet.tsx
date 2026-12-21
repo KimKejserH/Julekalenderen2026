@@ -14,7 +14,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { CalendarDoor, DoorProgress } from '../types/calendar';
+import type { CalendarDoor, DoorBlock, DoorProgress } from '../types/calendar';
 import type { DoorAvailability } from '../utils/dateLock';
 import {
   normalizeAnswer,
@@ -23,6 +23,14 @@ import {
 } from '../utils/dateLock';
 import { getDoorAudio } from '../services/calendarService';
 import { audioSourceToPlayableUrl } from '../utils/audioHelper';
+import {
+  getDoorAudioStatus,
+  isDoorAudioActiveForDay,
+  playPreloadedDoorAudio,
+  stopDoorAudioPlayback,
+  subscribeDoorAudio,
+  type DoorAudioStatus,
+} from '../utils/doorAudioCache';
 import { JulehjerteMark } from './DanishDecor';
 import {
   playCorrectAnswerSound,
@@ -38,6 +46,7 @@ import {
 
 interface DoorSheetProps {
   door: CalendarDoor | null;
+  doorBlocks?: DoorBlock[];
   availability: DoorAvailability | null;
   progress?: DoorProgress;
   recipientName: string;
@@ -46,6 +55,7 @@ interface DoorSheetProps {
   defaultCorrectImage?: string;
   defaultWrongImage?: string;
   isAdminUnlocked?: boolean;
+  soundEnabled?: boolean;
   onEditDoor?: (day: number) => void;
   onResetTestDoor?: (day: number) => void;
   onRestartDoor?: (day: number) => void;
@@ -72,6 +82,7 @@ const TASK_TYPE_LABELS: Record<CalendarDoor['taskType'], string> = {
 
 export function DoorSheet({
   door,
+  doorBlocks = [],
   availability,
   progress,
   recipientName,
@@ -80,6 +91,7 @@ export function DoorSheet({
   defaultCorrectImage,
   defaultWrongImage,
   isAdminUnlocked = false,
+  soundEnabled = true,
   onEditDoor,
   onResetTestDoor,
   onRestartDoor,
@@ -100,11 +112,15 @@ export function DoorSheet({
   const [nisseImgError, setNisseImgError] = useState(false);
   const [extraImg4Error, setExtraImg4Error] = useState(false);
   const [extraImg5Error, setExtraImg5Error] = useState(false);
+  const [blockImgErrors, setBlockImgErrors] = useState<Record<string, boolean>>({});
   const [soundAudioData, setSoundAudioData] = useState<string | null>(null);
   const [loadingSound, setLoadingSound] = useState(false);
   const [soundLoadError, setSoundLoadError] = useState<string | null>(null);
   const [soundPlaying, setSoundPlaying] = useState(false);
   const [soundPlayError, setSoundPlayError] = useState<string | null>(null);
+  const [textAudioStatus, setTextAudioStatus] = useState<DoorAudioStatus>(() =>
+    getDoorAudioStatus(door?.day)
+  );
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
   const puzzleAudioElRef = useRef<HTMLAudioElement | null>(null);
   const puzzleObjectUrlRef = useRef<string | null>(null);
@@ -136,6 +152,7 @@ export function DoorSheet({
     setNisseImgError(false);
     setExtraImg4Error(false);
     setExtraImg5Error(false);
+    setBlockImgErrors({});
     stopPuzzleAudio();
     if (door?.day && !progress?.solved && door.taskType !== 'text_images') {
       preloadCorrectAnswerSound();
@@ -221,6 +238,30 @@ export function DoorSheet({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [door, onClose]);
+
+  useEffect(() => {
+    setTextAudioStatus(getDoorAudioStatus(door?.day));
+    if (!door) return;
+    return subscribeDoorAudio(() => {
+      setTextAudioStatus(getDoorAudioStatus(door.day));
+    });
+  }, [door?.day]);
+
+  useEffect(() => {
+    if (!door || door.taskType !== 'text_images' || !door.taskAudioName?.trim()) {
+      return;
+    }
+    if (!availability?.canOpen) return;
+
+    if (soundEnabled && !isDoorAudioActiveForDay(door.day)) {
+      const cacheKey = `${door.taskAudioName.trim()}::${String(door.updatedAt ?? '')}`;
+      void playPreloadedDoorAudio(door.day, { cacheKey });
+    }
+
+    return () => {
+      stopDoorAudioPlayback();
+    };
+  }, [door?.day, door?.taskType, door?.taskAudioName, availability?.canOpen, soundEnabled]);
 
   if (!door || !availability) return null;
 
@@ -473,6 +514,13 @@ export function DoorSheet({
             </div>
           ) : isTextImagesDoor ? (
             (() => {
+              const sortedDynamicBlocks = doorBlocks
+                .filter((b) => b.day === door.day)
+                .sort((a, b) => a.order - b.order)
+                .filter(
+                  (b) => b.heading.trim() || b.text.trim() || b.image.trim()
+                );
+
               const extraImg4 = (door.correctImage ?? '').trim();
               const extraImg5 = (door.wrongImage ?? '').trim();
               const showExtraImg4 =
@@ -482,64 +530,143 @@ export function DoorSheet({
 
               const blocks: Array<{
                 key: string;
+                heading: string;
                 text: string;
                 image: string;
                 alt: string;
                 onError: () => void;
               }> = [];
 
-              if (door.nisseMessage.trim() || (door.nisseImage && !nisseImgError)) {
-                blocks.push({
-                  key: 'section-1',
-                  text: door.nisseMessage.trim(),
-                  image: door.nisseImage && !nisseImgError ? door.nisseImage : '',
-                  alt: `Billede 1 til låge ${door.day}`,
-                  onError: () => setNisseImgError(true),
+              if (sortedDynamicBlocks.length > 0) {
+                sortedDynamicBlocks.forEach((b, idx) => {
+                  const showImg = Boolean(b.image.trim()) && !blockImgErrors[b.id];
+                  if (!b.heading.trim() && !b.text.trim() && !showImg) return;
+                  blocks.push({
+                    key: b.id || `block-${idx}`,
+                    heading: b.heading.trim(),
+                    text: b.text.trim(),
+                    image: showImg ? b.image.trim() : '',
+                    alt: b.heading.trim() || `Billede ${idx + 1} til låge ${door.day}`,
+                    onError: () =>
+                      setBlockImgErrors((prev) => ({ ...prev, [b.id]: true })),
+                  });
                 });
+              } else {
+                if (door.nisseMessage.trim() || (door.nisseImage && !nisseImgError)) {
+                  blocks.push({
+                    key: 'section-1',
+                    heading: '',
+                    text: door.nisseMessage.trim(),
+                    image: door.nisseImage && !nisseImgError ? door.nisseImage : '',
+                    alt: `Billede 1 til låge ${door.day}`,
+                    onError: () => setNisseImgError(true),
+                  });
+                }
+
+                if (door.prompt.trim() || (door.taskImage && !taskImgError)) {
+                  blocks.push({
+                    key: 'section-2',
+                    heading: '',
+                    text: door.prompt.trim(),
+                    image: door.taskImage && !taskImgError ? door.taskImage : '',
+                    alt: `Billede 2 til låge ${door.day}`,
+                    onError: () => setTaskImgError(true),
+                  });
+                }
+
+                if (door.giftNote.trim() || (door.revealImage && !giftImgError)) {
+                  blocks.push({
+                    key: 'section-3',
+                    heading: '',
+                    text: door.giftNote.trim(),
+                    image: door.revealImage && !giftImgError ? door.revealImage : '',
+                    alt: `Billede 3 til låge ${door.day}`,
+                    onError: () => setGiftImgError(true),
+                  });
+                }
+
+                if (showExtraImg4) {
+                  blocks.push({
+                    key: 'section-4',
+                    heading: '',
+                    text: '',
+                    image: extraImg4,
+                    alt: `Billede 4 til låge ${door.day}`,
+                    onError: () => setExtraImg4Error(true),
+                  });
+                }
+
+                if (showExtraImg5) {
+                  blocks.push({
+                    key: 'section-5',
+                    heading: '',
+                    text: '',
+                    image: extraImg5,
+                    alt: `Billede 5 til låge ${door.day}`,
+                    onError: () => setExtraImg5Error(true),
+                  });
+                }
               }
 
-              if (door.prompt.trim() || (door.taskImage && !taskImgError)) {
-                blocks.push({
-                  key: 'section-2',
-                  text: door.prompt.trim(),
-                  image: door.taskImage && !taskImgError ? door.taskImage : '',
-                  alt: `Billede 2 til låge ${door.day}`,
-                  onError: () => setTaskImgError(true),
-                });
-              }
-
-              if (door.giftNote.trim() || (door.revealImage && !giftImgError)) {
-                blocks.push({
-                  key: 'section-3',
-                  text: door.giftNote.trim(),
-                  image: door.revealImage && !giftImgError ? door.revealImage : '',
-                  alt: `Billede 3 til låge ${door.day}`,
-                  onError: () => setGiftImgError(true),
-                });
-              }
-
-              if (showExtraImg4) {
-                blocks.push({
-                  key: 'section-4',
-                  text: '',
-                  image: extraImg4,
-                  alt: `Billede 4 til låge ${door.day}`,
-                  onError: () => setExtraImg4Error(true),
-                });
-              }
-
-              if (showExtraImg5) {
-                blocks.push({
-                  key: 'section-5',
-                  text: '',
-                  image: extraImg5,
-                  alt: `Billede 5 til låge ${door.day}`,
-                  onError: () => setExtraImg5Error(true),
-                });
-              }
+              const hasTextAudio = Boolean(door.taskAudioName?.trim());
+              const textAudioCacheKey = hasTextAudio
+                ? `${door.taskAudioName!.trim()}::${String(door.updatedAt ?? '')}`
+                : '';
 
               return (
                 <div className="space-y-5">
+                  {hasTextAudio && (
+                    <div className="bg-[#FDF4DC]/80 border-2 border-[#F2C964] rounded-2xl p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-[#7A5416] min-w-0">
+                          <Volume2 className="w-4 h-4 text-[#A61C24] shrink-0" />
+                          <span className="truncate">
+                            {textAudioStatus.fileName || door.taskAudioName || 'Lyd til lågen'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={textAudioStatus.loading}
+                          onClick={() => {
+                            if (textAudioStatus.playing) {
+                              stopDoorAudioPlayback();
+                              return;
+                            }
+                            stopChristmasWelcomeSound();
+                            stopStoryMusic();
+                            unlockChristmasAudio();
+                            void playPreloadedDoorAudio(door.day, {
+                              ignoreMute: true,
+                              cacheKey: textAudioCacheKey,
+                            });
+                          }}
+                          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shrink-0 ${
+                            textAudioStatus.playing
+                              ? 'bg-[#143326] text-[#FFFDF9] hover:bg-[#1E4635]'
+                              : 'bg-[#D6242C] text-[#FFFDF9] hover:bg-[#B51A22]'
+                          }`}
+                        >
+                          {textAudioStatus.playing ? (
+                            <>
+                              <Pause className="w-4 h-4 shrink-0" />
+                              <span>Stop lyden</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-4 h-4 shrink-0" />
+                              <span>
+                                {textAudioStatus.loading ? 'Henter lyd...' : 'Afspil lyden'}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {textAudioStatus.error && (
+                        <p className="text-xs text-[#A61C24]">{textAudioStatus.error}</p>
+                      )}
+                    </div>
+                  )}
+
                   {blocks.length > 0 ? (
                     blocks.map((block) => (
                       <div
@@ -555,11 +682,18 @@ export function DoorSheet({
                             className="w-full h-auto block"
                           />
                         )}
-                        {block.text && (
-                          <div className="p-5">
-                            <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17] whitespace-pre-wrap break-words">
-                              {block.text}
-                            </p>
+                        {(block.heading || block.text) && (
+                          <div className="p-5 space-y-2">
+                            {block.heading && (
+                              <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#143326] leading-snug break-words">
+                                {block.heading}
+                              </h3>
+                            )}
+                            {block.text && (
+                              <p className="text-[17px] sm:text-lg leading-relaxed text-[#221A17] whitespace-pre-wrap break-words">
+                                {block.text}
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
